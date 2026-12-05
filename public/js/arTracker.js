@@ -74,8 +74,9 @@ export class ARTracker {
     this.scene.add(this.previewEnv);
     this.previewCamera = new THREE.PerspectiveCamera(48, 1, 0.05, 200);
     this.previewAngle = 0.0;
-    this.previewPitch = 0.62;
+    this.previewPitch = 0.58;
     this.previewDist = 13.5;
+    this.previewLookAtY = 0.4;
     this._bindPreviewDrag();
 
     // Printed QR marker.
@@ -143,7 +144,11 @@ export class ARTracker {
   }
 
   setPreviewDist(dist) {
-    this.previewDist = Math.max(9, Math.min(36, Number(dist) || 13.5));
+    this.previewDist = Math.max(9, Math.min(40, Number(dist) || 13.5));
+  }
+
+  setPreviewLookAtY(y) {
+    this.previewLookAtY = Number.isFinite(Number(y)) ? Number(y) : 0.4;
   }
 
   _createPreviewTabletop() {
@@ -176,6 +181,10 @@ export class ARTracker {
       lastY = e.clientY;
     });
     window.addEventListener('pointerup', () => { dragging = false; });
+    this.canvasEl.addEventListener('wheel', (e) => {
+      if (this.mode !== 'preview') return;
+      this.previewDist = Math.max(10, Math.min(40, this.previewDist + e.deltaY * 0.015));
+    }, { passive: true });
   }
 
   _applyBoardScale() {
@@ -394,7 +403,7 @@ export class ARTracker {
       const camY = Math.sin(this.previewPitch) * this.previewDist;
       const camZ = Math.cos(this.previewAngle) * Math.cos(this.previewPitch) * this.previewDist;
       this.previewCamera.position.set(camX, camY, camZ);
-      this.previewCamera.lookAt(0, 0.4, 0);
+      this.previewCamera.lookAt(0, this.previewLookAtY, 0);
       // Preview renders the board at game-unit scale around the origin.
       this.boardRoot.scale.setScalar(this.boardScale);
       this.renderer.setRenderTarget(null);
