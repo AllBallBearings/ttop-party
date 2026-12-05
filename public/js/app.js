@@ -2,6 +2,7 @@ import { ARTracker } from './arTracker.js';
 import { TouchControls } from './controls.js';
 import { createClientGame } from './games/registry.js';
 import { GAME_CATALOG } from './shared/gameCatalog.js';
+import { WEAPONS } from './shared/stickmanShowdownEngine.js';
 import { GameRoller } from './gameRoller.js';
 import { HostController } from './hostController.js';
 import {
@@ -105,6 +106,7 @@ const els = {
   jumpBtn: document.getElementById('jumpBtn'),
   shootBtn: document.getElementById('shootBtn'),
   shootBadge: document.getElementById('shootBadge'),
+  eventFeed: document.getElementById('eventFeed'),
   anchorPrompt: document.getElementById('anchorPrompt'),
   promptMotionBtn: document.getElementById('promptMotionBtn'),
   placeConfirmBar: document.getElementById('placeConfirmBar'),
@@ -286,16 +288,62 @@ function syncPlayUi() {
   document.body.classList.toggle('play-ui-hidden', !readyToPlay);
 }
 
+function pushFeedMessage(text, accentColor = '#38bdf8') {
+  if (!els.eventFeed) return;
+  const item = document.createElement('div');
+  item.className = 'feed-item';
+  item.style.borderLeftColor = accentColor;
+  item.textContent = text;
+  els.eventFeed.appendChild(item);
+
+  while (els.eventFeed.children.length > 4) {
+    els.eventFeed.firstChild.remove();
+  }
+
+  setTimeout(() => {
+    item.classList.add('fade-out');
+    setTimeout(() => item.remove(), 360);
+  }, 3400);
+}
+
+function handleGameEvent(ev) {
+  if (!ev) return;
+  if (ev.type === 'elim') {
+    if (ev.cause === 'tower') {
+      const killer = ev.attackerName && ev.attackerId !== ev.targetId ? `${ev.attackerName} CRUSHED ` : '';
+      pushFeedMessage(`🧱 ${killer}${ev.targetName} with a tower!`, '#facc15');
+    } else if (ev.cause === 'explosion') {
+      const killer = ev.attackerName && ev.attackerId !== ev.targetId ? `${ev.attackerName} blasted ` : '';
+      pushFeedMessage(`💥 ${killer}${ev.targetName}!`, '#ef4444');
+    } else if (ev.attackerName && ev.attackerId !== ev.targetId) {
+      pushFeedMessage(`🎯 ${ev.attackerName} knocked out ${ev.targetName}`, ev.color || '#38bdf8');
+    } else {
+      pushFeedMessage(`💀 ${ev.targetName} was eliminated`, '#f87171');
+    }
+  } else if (ev.type === 'tower_collapse') {
+    const name = ev.towerName || 'Block Tower';
+    pushFeedMessage(`🏗️ TIMBER! The ${name} is crashing down!`, '#f59e0b');
+  } else if (ev.type === 'bonus_drop' && ev.weaponId) {
+    const def = WEAPONS[ev.weaponId];
+    if (def) {
+      pushFeedMessage(`${def.icon} Supply Drop: ${def.name}!`, def.color);
+    }
+  }
+}
+
 function handleGameStarted(msg) {
   if (clientGame) {
     clientGame.dispose();
     clientGame = null;
   }
+  if (els.eventFeed) els.eventFeed.innerHTML = '';
   currentGameId = msg.gameId;
   clientGame = createClientGame(msg.gameId, arTracker.boardRoot, msg.config, selfPlayerId, {
     sendAction: (extra) => sendGameAction(extra),
+    onGameEvent: handleGameEvent,
   });
   arTracker.setPreviewDist(clientGame?.preferredPreviewDist || 13.5);
+  arTracker.setPreviewLookAtY(clientGame?.preferredPreviewLookAtY ?? 0.4);
   const isPanda = msg.gameId === 'panda-ramen';
   els.touchOverlay.classList.toggle('panda-ramen-active', isPanda);
   document.body.classList.toggle('panda-ramen-active', isPanda);
@@ -311,8 +359,10 @@ function handleReturnedLobby() {
     clientGame.dispose();
     clientGame = null;
   }
+  if (els.eventFeed) els.eventFeed.innerHTML = '';
   currentGameId = null;
   arTracker.setPreviewDist(13.5);
+  arTracker.setPreviewLookAtY(0.4);
   els.touchOverlay.classList.remove('panda-ramen-active');
   document.body.classList.remove('panda-ramen-active');
   els.roundBanner.classList.add('hidden');
@@ -597,10 +647,14 @@ function renderHudPlayers(players) {
     const card = document.createElement('div');
     card.className = `hud-player ${p.alive ? '' : 'dead'} ${p.id === selfPlayerId ? 'self' : ''}`;
     const pct = Math.max(0, Math.min(100, (p.hp / (p.maxHp || 100)) * 100));
+    const wDef = p.hasGun && p.weaponType ? (WEAPONS[p.weaponType] || WEAPONS.pistol) : null;
+    const weaponPill = wDef
+      ? `<span class="hud-weapon-pill" style="border:1px solid ${wDef.color}">${wDef.icon}${p.ammo > 0 ? ' ' + p.ammo : ''}</span>`
+      : (p.hasGun ? ' 🔫' : '');
     card.innerHTML = `
       <div class="hud-avatar" style="background:${p.color}"></div>
       <div class="hud-info">
-        <div class="hud-name">${p.name}${p.hasGun ? ' 🔫' : ''}</div>
+        <div class="hud-name"><span>${p.name}</span>${weaponPill}</div>
         <div class="hud-hp-track">
           <div class="hud-hp-fill" style="width:${pct}%; background:${p.color}"></div>
         </div>
@@ -625,6 +679,8 @@ function setActionButton(btn, icon, label) {
 function resetActionButtons() {
   setActionButton(els.jumpBtn, DEFAULT_BUTTON_UI.jump.icon, DEFAULT_BUTTON_UI.jump.label);
   setActionButton(els.shootBtn, DEFAULT_BUTTON_UI.shoot.icon, DEFAULT_BUTTON_UI.shoot.label);
+  els.shootBtn.style.borderColor = '';
+  els.shootBtn.style.boxShadow = '';
 }
 
 function handleGameState(state) {
@@ -640,6 +696,8 @@ function handleGameState(state) {
     setActionButton(els.shootBtn, labels.shootIcon || icons[labels.shoot] || '·', labels.shoot || '');
     els.shootBtn.classList.toggle('armed', Boolean(labels.armed));
     els.shootBtn.classList.toggle('unarmed', !labels.armed);
+    els.shootBtn.style.borderColor = '';
+    els.shootBtn.style.boxShadow = '';
     els.shootBadge.textContent = labels.badge || '';
   } else {
     renderHudPlayers(state.players);
@@ -648,9 +706,20 @@ function handleGameState(state) {
   const me = !clientGame.getHudPlayers && state.players.find((p) => p.id === selfPlayerId);
   if (me) {
     const armed = me.hasGun && me.alive;
+    const wDef = armed ? (WEAPONS[me.weaponType] || WEAPONS.pistol) : null;
     els.shootBtn.classList.toggle('armed', armed);
     els.shootBtn.classList.toggle('unarmed', !armed);
-    els.shootBadge.textContent = !me.alive ? 'KO' : me.hasGun ? 'FIRE' : 'GET GUN';
+    if (wDef) {
+      els.shootBtn.style.borderColor = wDef.color;
+      els.shootBtn.style.boxShadow = `0 0 28px ${wDef.color}88`;
+      setActionButton(els.shootBtn, wDef.icon, wDef.shortName);
+      els.shootBadge.textContent = me.ammo > 0 ? `${me.ammo} LEFT` : '∞ AMMO';
+    } else {
+      els.shootBtn.style.borderColor = '';
+      els.shootBtn.style.boxShadow = '';
+      setActionButton(els.shootBtn, DEFAULT_BUTTON_UI.shoot.icon, DEFAULT_BUTTON_UI.shoot.label);
+      els.shootBadge.textContent = !me.alive ? 'KO' : 'GET GUN';
+    }
   }
 
   if (state.phase === 'round_over') {

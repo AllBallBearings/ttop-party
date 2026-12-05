@@ -2,7 +2,7 @@ export const GAME_CATALOG = [
   {
     id: 'stickman-showdown',
     name: 'Stickman Showdown',
-    tagline: 'Drop in, grab your gun, last stickman standing wins!',
+    tagline: 'Topple towering wooden block buildings onto rivals with rockets, grenades & wild weapons!',
     minPlayers: 1,
     maxPlayers: 8,
     status: 'playable',
