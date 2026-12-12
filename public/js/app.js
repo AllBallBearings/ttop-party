@@ -149,7 +149,7 @@ let viewYaw = null; // board-space angle of "away from me": atan2(x, z)
 const VIEW_SMOOTHING = 10; // 1/s
 
 function updateViewYaw(dt) {
-  const basis = arTracker.getBoardViewBasis();
+  const basis = arTracker.getBoardViewBasis(clientGame?.controlRoot);
   if (!basis) return;
   const target = Math.atan2(basis.forward[0], basis.forward[1]);
   if (viewYaw === null) {
@@ -338,10 +338,12 @@ function handleGameStarted(msg) {
   }
   if (els.eventFeed) els.eventFeed.innerHTML = '';
   currentGameId = msg.gameId;
+  viewYaw = null;
   clientGame = createClientGame(msg.gameId, arTracker.boardRoot, msg.config, selfPlayerId, {
     sendAction: (extra) => sendGameAction(extra),
     onGameEvent: handleGameEvent,
     isPreview: () => arTracker.mode === 'preview',
+    getSurfaceAlignment: () => arTracker.anchor?.surfaceAlignment,
   });
   arTracker.setPreviewDist(clientGame?.preferredPreviewDist || 13.5);
   arTracker.setPreviewLookAtY(clientGame?.preferredPreviewLookAtY ?? 0.4);

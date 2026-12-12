@@ -17,7 +17,8 @@ function add(mesh) {
   const vertices = [];
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-    vertices.push('(' + [point.x, point.y + 1.9, point.z].map(v => +(v * .007).toFixed(6)).join(',') + ')');
+    // Match the playable tabletop's quarter-turn about +Y.
+    vertices.push('(' + [point.z, point.y + 1.9, -point.x].map(v => +(v * .007).toFixed(6)).join(',') + ')');
   }
   for (let i = 0; i < index.count; i += 3) {
     const tri = index.array.subarray(i, i + 3);

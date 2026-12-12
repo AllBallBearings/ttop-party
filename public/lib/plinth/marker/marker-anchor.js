@@ -14,7 +14,10 @@
 //   * The anchor is filtered; when the marker leaves the view the anchor
 //     simply stays where it is in the tracked world.
 
-import { quatFromYaw, normalizeAngle, sub3, add3, scale3, norm3 } from '../core/math.js';
+import {
+  quatFromYaw, normalizeAngle, sub3, add3, scale3, norm3, cross3, dot3, normalize3,
+  quatMul, quatRotate, quatSlerp, quatIdentity, lerp3, mat3T, mat3ToQuat,
+} from '../core/math.js';
 import { pixelRay, projectPoint } from '../vision/geometry.js';
 
 /**
@@ -202,6 +205,41 @@ function quadIsPlausible(c) {
   return true;
 }
 
+// Recover the printed square's axes independently of the tracker's estimate
+// of gravity. The two diagonals have the same midpoint, so corner depths d
+// satisfy d0*r0 + d2*r2 = d1*r1 + d3*r3. Taking dot products with cross
+// products of ray pairs gives the four depths up to a common scale.
+function surfaceAlignment(rays, yaw, centerRay, size) {
+  const [a, b, c, d] = rays; // canonical TL, TR, BR, BL, even from the far side
+  const depths = [dot3(b, cross3(c, d)), dot3(a, cross3(c, d)),
+    dot3(a, cross3(b, d)), dot3(a, cross3(b, c))];
+  if (depths.some(v => Math.abs(v) < 1e-7 || v * depths[0] <= 0)) return null;
+  const [tl, tr, br, bl] = rays.map((r, i) => scale3(r, depths[i] / depths[0]));
+  const across = sub3(tr, tl), down = sub3(bl, tl);
+  const x = normalize3(across), z = normalize3(down);
+  // Ignore ill-conditioned sightings. Prefer stable gravity for small errors
+  // rather than amplifying subpixel corner noise along a long board.
+  const ratio = norm3(across) / norm3(down);
+  if (!(ratio > .87 && ratio < 1.15) || Math.abs(dot3(x, z)) > .12) return null;
+  const up = normalize3(cross3(z, x));
+  if (dot3(up, tl) >= 0) return null;
+  if (up[1] > Math.cos(5 * Math.PI / 180)) {
+    return { rotation: quatIdentity(), offset: [0, 0, 0], scale: 1 };
+  }
+  const frame = mat3ToQuat(mat3T([...x, ...up, ...cross3(x, up)]));
+  // The level-plane intersections also bias the apparent center and size.
+  // Express their correction in marker widths in the original yaw frame,
+  // so world rescaling and pinning still operate on the same anchor.
+  const mid = scale3(add3(tl, br), .5);
+  const depth = centerRay[1] / mid[1];
+  const local = quatFromYaw(-yaw);
+  return {
+    rotation: quatMul(local, frame),
+    offset: quatRotate(local, scale3(sub3(scale3(mid, depth), centerRay), 1 / size)),
+    scale: depth * (norm3(across) + norm3(down)) / (2 * size),
+  };
+}
+
 export class MarkerAnchor {
   /**
    * options:
@@ -212,6 +250,7 @@ export class MarkerAnchor {
    *   every       scan every N camera frames (default 3)
    *   scanLongSide  scan resolution long side in px (default 720)
    *   autoScale   rescale the world so it is metric (default true)
+   *   trackSurface expose a local QR-plane correction alongside the level anchor
    *   smoothing   anchor blend factor per detection (default 0.3)
    *   lostAfterMs time without detections before 'markerlost' (default 1500)
    */
@@ -387,7 +426,9 @@ export class MarkerAnchor {
     const center = scale3(add3(add3(W[0], W[1]), add3(W[2], W[3])), 0.25);
     const xAxis = add3(sub3(W[1], W[0]), sub3(W[2], W[3]));
     const yaw = Math.atan2(-xAxis[2], xAxis[0]);
-    return { center, yaw, size, planeY, frameId, data: det.data };
+    const measurement = { center, yaw, size, planeY, frameId, data: det.data };
+    if (this.o.trackSurface) measurement.surfaceAlignment = surfaceAlignment(rays, yaw, sub3(center, pose.t), size);
+    return measurement;
   }
 
   _process(frameId, det) {
@@ -453,6 +494,15 @@ export class MarkerAnchor {
       a.position = add3(a.position, scale3(sub3(m.center, a.position), alpha));
       const curYaw = 2 * Math.atan2(a.rotation[1], a.rotation[3]);
       a.rotation = quatFromYaw(curYaw + normalizeAngle(m.yaw - curYaw) * alpha);
+    }
+    if (m.surfaceAlignment) {
+      const previous = this.anchor.surfaceAlignment;
+      const next = m.surfaceAlignment, alpha = this.o.smoothing;
+      this.anchor.surfaceAlignment = previous ? {
+        rotation: quatSlerp(previous.rotation, next.rotation, alpha),
+        offset: lerp3(previous.offset, next.offset, alpha),
+        scale: previous.scale + alpha * (next.scale - previous.scale),
+      } : next;
     }
     this.lastMeasurement = m;
     this.lastSeen = performance.now();

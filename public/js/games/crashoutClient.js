@@ -17,6 +17,10 @@ function contactShadow() {
 }
 
 const SCALE = .125;
+// At 1x, the full course spans about 31 cm. Put the anchor halfway along
+// the approach for every device, independent of FOV, player or turn.
+const TABLE_SCALE = .032;
+const TABLE_CENTER_Z = 62;
 const paints = [0x41afe6, 0xf6d06b, 0xe2edf6, 0x30bc93, 0xd46854, 0x9980d4];
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
@@ -37,11 +41,30 @@ function marker(tint) {
   return b.mesh();
 }
 
+// In Three coordinates the runway starts on +Z. Viewed from above, a
+// quarter-turn about the surface normal sends +Z to QR-right (+X).
+export function orientCrashout(root, preview, alignment) {
+  root.quaternion.identity();
+  root.position.set(0, 0, 0);
+  root.scale.setScalar(preview ? SCALE : TABLE_SCALE);
+  if (preview) return;
+  if (alignment) {
+    root.quaternion.fromArray(alignment.rotation);
+    // One printed marker spans two board units.
+    if (alignment.offset) root.position.fromArray(alignment.offset).multiplyScalar(2);
+    root.scale.multiplyScalar(alignment.scale ?? 1);
+  }
+  root.rotateY(Math.PI / 2);
+  root.translateZ(-TABLE_CENTER_Z * root.scale.z);
+}
+
 export class CrashoutClient {
-  constructor(boardRoot, config, self, { sendAction, isPreview }) {
+  constructor(boardRoot, config, self, { sendAction, isPreview, getSurfaceAlignment }) {
     this.hud = new CrashoutHud(self, config.host, sendAction);
     this.isPreview = isPreview;
+    this.getSurfaceAlignment = getSurfaceAlignment;
     this.root = new THREE.Group();
+    this.controlRoot = this.root; // camera-relative aftertouch follows the course
     this.root.name = 'Crashout';
     this.root.scale.setScalar(SCALE);
     boardRoot.add(this.root);
@@ -63,6 +86,7 @@ export class CrashoutClient {
   buildVehicle(i, spec, target) {
     remove(this.vehicles[i]?.group);
     const group = new THREE.Group();
+    if (!i) group.name = 'Crashout player';
     this.root.add(group);
     const paint = spec.paint ?? (target ? 0xffa726 : paints[i % paints.length]);
     const simple = new Batch();
@@ -143,6 +167,7 @@ export class CrashoutClient {
     this.clock += dt;
     this.blend = Math.min(1, this.blend + dt * 30);
     this.backdrop.visible = this.isPreview();
+    orientCrashout(this.root, this.backdrop.visible, this.getSurfaceAlignment?.());
     this.hud.view.hidden = !this.backdrop.visible;
     this.target.visible = false;
     for (let i = 0; i < s.bodies.length; i++) {

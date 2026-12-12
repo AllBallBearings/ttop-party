@@ -6,7 +6,9 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { writeY4M } from '../plinth/browser/fake-camera.mjs';
-import { lookAtQuat } from '../plinth/synth.mjs';
+import qrcode from 'qrcode-generator';
+import { referenceFocal } from '../../public/lib/plinth/core/device-calibration.js';
+import { lookAtQuat, defaultScene } from '../plinth/synth.mjs';
 
 const root = path.resolve('public');
 const server = http.createServer(async (req, res) => {
@@ -17,12 +19,28 @@ const server = http.createServer(async (req, res) => {
   res.writeHead(data ? 200 : 404, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' });
   res.end(data || '');
 });
-const eye = [0, .45, .47];
-const poses = Array.from({ length: 100 }, (_, i) => ({
+// --qr uses the printable payload. Add --portrait to test the narrower view.
+const qr = process.argv.includes('--qr');
+const landscape = qr && !process.argv.includes('--portrait');
+const scene = defaultScene(1);
+if (qr) {
+  const code = qrcode(0, 'H');
+  code.addData('TABLETOP-AR-ANCHOR-V1');
+  code.make();
+  const modules = { length: code.getModuleCount() };
+  const matrix = Array.from(modules, (_, y) => Array.from(modules, (_, x) => code.isDark(y, x)));
+  scene.qr = { matrix, size: .0967, center: [0, 0] };
+}
+const eye = landscape ? [0, .32, .18] : [0, .45, .47];
+// Sweep to build the map, then hold the phone still for placement.
+const poses = Array.from({ length: 48 }, (_, i) => ({
   q: lookAtQuat(eye, [0, 0, 0]),
-  t: [.12 * Math.sin(i * Math.PI / 50), eye[1], eye[2]],
+  t: [.08 * Math.sin(i * Math.PI / 24), eye[1], eye[2]],
 }));
-const video = writeY4M(path.resolve('node_modules/crashout-camera.y4m'), poses);
+const video = qr
+  ? writeY4M(path.resolve('node_modules/crashout-qr.y4m'), Array(20).fill(poses[0]),
+    { width: landscape ? 1280 : 720, height: landscape ? 720 : 960, focal480: referenceFocal({ platform: 'desktop' }), scene })
+  : writeY4M(path.resolve('node_modules/crashout-camera.y4m'), poses.concat(Array(300).fill(poses[0])));
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
   args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
@@ -30,7 +48,7 @@ const browser = await chromium.launch({
 });
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await browser.newPage({ viewport: landscape ? { width: 844, height: 390 } : { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('websocket', () => errors.push('Unexpected relay connection'));
@@ -38,18 +56,45 @@ try {
   await page.goto(url + 'crashout.html');
   const model = await page.locator('a[rel=ar]').getAttribute('href');
   assert.ok((await page.request.get(new URL(model, url).href)).ok());
+  await page.locator('#play').evaluate(a => { a.href += '&debug'; });
   await page.tap('#play');
-  await page.waitForSelector('#anchorReticle.qr-seen', { timeout: 45000 });
-  await page.touchscreen.tap(195, 422);
+  await page.waitForURL('**/?crashout=surface&debug');
+  await page.addStyleTag({ content: 'pre { display:none !important }' });
+  if (qr) {
+    await page.waitForFunction(() => window.__tabletop?.arTracker.anchorSource === 'marker', null, { timeout: 45000 });
+  } else {
+    await page.waitForSelector('#anchorReticle.qr-seen', { timeout: 45000 });
+    await page.waitForTimeout(2000);
+    await page.touchscreen.tap(195, 422);
+  }
   await page.waitForSelector('#confirmPlayBtn:visible');
-  if (process.env.CRASHOUT_SHOTS) await page.screenshot({ path: process.env.CRASHOUT_SHOTS + '/synthetic-table.png' });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(800);
+  const projection = await page.evaluate(() => {
+    const t = window.__tabletop.arTracker;
+    const course = t.boardRoot.getObjectByName('Crashout');
+    const player = course.getObjectByName('Crashout player');
+    const screen = obj => obj.getWorldPosition(obj.position.clone()).project(t.camera);
+    const up = course.up.clone().transformDirection(course.matrixWorld).transformDirection(t.camera.matrixWorldInverse);
+    return { source: t.anchorSource, start: screen(player).x, junction: screen(course).x, up: up.toArray() };
+  });
+  console.log(projection);
+  if (process.env.CRASHOUT_SHOTS) await page.screenshot({
+    path: process.env.CRASHOUT_SHOTS + (landscape ? '/synthetic-qr.png' : qr ? '/synthetic-qr-portrait.png' : '/synthetic-table.png'),
+  });
+  assert.equal(projection.source, qr ? 'marker' : 'tap');
+  // Compare with the synthetic table normal in camera space, even if
+  // visual-only tracking initialized with a different pitch.
+  const agreement = (projection.up[1] * eye[2] + projection.up[2] * eye[1]) / Math.hypot(...eye);
+  assert.ok(agreement > .99, 'table and board normals must agree');
+  assert.ok(projection.start > projection.junction + .3);
+  assert.ok(projection.start > 0 && projection.start < .95, 'launch visible on right');
+  assert.ok(projection.junction < 0 && projection.junction > -.95, 'junction visible on left');
   await page.tap('#confirmPlayBtn');
   await page.waitForSelector('#shootBtn:visible');
   await page.tap('#shootBtn');
   await page.waitForSelector('[data-crashout=driving]');
   assert.deepEqual(errors, []);
-  console.log('Static subpath, measured plane hit, placement, confirmation, launch passed.');
+  console.log('Static subpath, placement, projected orientation, confirmation and launch passed.');
 } finally {
   await browser.close();
   server.close();
