@@ -31,7 +31,7 @@ if (qr) {
   const matrix = Array.from(modules, (_, y) => Array.from(modules, (_, x) => code.isDark(y, x)));
   scene.qr = { matrix, size: .0967, center: [0, 0] };
 }
-const eye = landscape ? [0, .32, .18] : [0, .45, .47];
+const eye = landscape ? [0, .47, .27] : [0, .45, .47];
 // Sweep to build the map, then hold the phone still for placement.
 const poses = Array.from({ length: 48 }, (_, i) => ({
   q: lookAtQuat(eye, [0, 0, 0]),
@@ -48,7 +48,7 @@ const browser = await chromium.launch({
 });
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const page = await browser.newPage({ viewport: landscape ? { width: 844, height: 390 } : { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await browser.newPage({ viewport: landscape ? { width: 844, height: 390 } : { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('websocket', () => errors.push('Unexpected relay connection'));
@@ -69,14 +69,15 @@ try {
   }
   await page.waitForSelector('#confirmPlayBtn:visible');
   await page.waitForTimeout(800);
-  const projection = await page.evaluate(() => {
+  const project = () => page.evaluate(() => {
     const t = window.__tabletop.arTracker;
     const course = t.boardRoot.getObjectByName('Crashout');
     const player = course.getObjectByName('Crashout player');
     const screen = obj => obj.getWorldPosition(obj.position.clone()).project(t.camera);
     const up = course.up.clone().transformDirection(course.matrixWorld).transformDirection(t.camera.matrixWorldInverse);
-    return { source: t.anchorSource, start: screen(player).x, junction: screen(course).x, up: up.toArray() };
+    return { source: t.anchorSource, start: screen(player).x, junction: screen(course).toArray().slice(0, 2), up: up.toArray() };
   });
+  const projection = await project();
   console.log(projection);
   if (process.env.CRASHOUT_SHOTS) await page.screenshot({
     path: process.env.CRASHOUT_SHOTS + (landscape ? '/synthetic-qr.png' : qr ? '/synthetic-qr-portrait.png' : '/synthetic-table.png'),
@@ -86,11 +87,38 @@ try {
   // visual-only tracking initialized with a different pitch.
   const agreement = (projection.up[1] * eye[2] + projection.up[2] * eye[1]) / Math.hypot(...eye);
   assert.ok(agreement > .99, 'table and board normals must agree');
-  assert.ok(projection.start > projection.junction + .3);
-  assert.ok(projection.start > 0 && projection.start < .95, 'launch visible on right');
-  assert.ok(projection.junction < 0 && projection.junction > -.95, 'junction visible on left');
+  // Aim at the physical QR center or the center tap. Close portrait views
+  // can crop the approach, but the intersection must stay under the anchor.
+  function checkCenter(view) {
+    const [x, y] = view.junction;
+    assert.ok(Math.abs(x) < (qr ? .025 : .12) && Math.abs(y) < .025, 'crossroads centered on marker or tap');
+    assert.ok(view.start > x + .3, 'launch on the right');
+  }
+  checkCenter(projection);
+  if (landscape) {
+    assert.ok(projection.start < .95, 'launch visible from a landscape overview');
+    for (const scale of [.5, 1.8, 1]) {
+      await page.evaluate(scale => window.__tabletop.arTracker.setBoardScale(scale), scale);
+      await page.waitForTimeout(300);
+      checkCenter(await project());
+      if (scale === .5 && process.env.CRASHOUT_SHOTS) {
+        await page.screenshot({ path: process.env.CRASHOUT_SHOTS + '/qr-half-scale.png' });
+      }
+    }
+  }
   await page.tap('#confirmPlayBtn');
   await page.waitForSelector('#shootBtn:visible');
+  if (landscape) {
+    for (const name of ['Rush Hour', 'Tanker Run', 'Harbor Run', 'Cross Traffic']) {
+      await page.tap('[aria-label="Next junction"]');
+      await page.waitForSelector('.co-course:text("' + name + '")');
+      await page.waitForTimeout(500);
+      checkCenter(await project());
+      if (process.env.CRASHOUT_SHOTS) await page.screenshot({
+        path: process.env.CRASHOUT_SHOTS + '/qr-' + name.toLowerCase().replace(' ', '-') + '.png',
+      });
+    }
+  }
   await page.tap('#shootBtn');
   await page.waitForSelector('[data-crashout=driving]');
   assert.deepEqual(errors, []);

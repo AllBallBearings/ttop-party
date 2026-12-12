@@ -344,6 +344,7 @@ function handleGameStarted(msg) {
     onGameEvent: handleGameEvent,
     isPreview: () => arTracker.mode === 'preview',
     getSurfaceAlignment: () => arTracker.anchor?.surfaceAlignment,
+    getBoardScale: () => arTracker.boardScale,
   });
   arTracker.setPreviewDist(clientGame?.preferredPreviewDist || 13.5);
   arTracker.setPreviewLookAtY(clientGame?.preferredPreviewLookAtY ?? 0.4);

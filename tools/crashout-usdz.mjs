@@ -18,7 +18,7 @@ function add(mesh) {
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
     // Match the playable tabletop's quarter-turn about +Y.
-    vertices.push('(' + [point.z, point.y + 1.9, -point.x].map(v => +(v * .007).toFixed(6)).join(',') + ')');
+    vertices.push('(' + [point.z, point.y + 1.9, -point.x].map(v => +(v * .001934).toFixed(6)).join(',') + ')');
   }
   for (let i = 0; i < index.count; i += 3) {
     const tri = index.array.subarray(i, i + 3);
@@ -36,11 +36,9 @@ function add(mesh) {
   }
 }
 
-// Frame the junction, including a short approach, at ~36 cm wide.
-add(makeBoard({ ...course, points: [[-38, 0], ...course.points.slice(1)] }, 0));
+// Show the same launch state and full approach as the playable 1x board.
+add(makeBoard(course, 0));
 const run = new CrashRun(course, 0);
-run.launch(.9);
-while (run.player.z < -12) run.step(1 / 60, { stickX: 0 });
 for (const body of run.bodies) {
   if (body.hidden || Math.abs(body.x) > 24) continue;
   const bytes = readFileSync(dest + '/' + body.spec.model + '.bin');

@@ -223,9 +223,7 @@ function surfaceAlignment(rays, yaw, centerRay, size) {
   if (!(ratio > .87 && ratio < 1.15) || Math.abs(dot3(x, z)) > .12) return null;
   const up = normalize3(cross3(z, x));
   if (dot3(up, tl) >= 0) return null;
-  if (up[1] > Math.cos(5 * Math.PI / 180)) {
-    return { rotation: quatIdentity(), offset: [0, 0, 0], scale: 1 };
-  }
+  const level = up[1] > Math.cos(5 * Math.PI / 180);
   const frame = mat3ToQuat(mat3T([...x, ...up, ...cross3(x, up)]));
   // The level-plane intersections also bias the apparent center and size.
   // Express their correction in marker widths in the original yaw frame,
@@ -234,9 +232,9 @@ function surfaceAlignment(rays, yaw, centerRay, size) {
   const depth = centerRay[1] / mid[1];
   const local = quatFromYaw(-yaw);
   return {
-    rotation: quatMul(local, frame),
+    rotation: level ? quatIdentity() : quatMul(local, frame),
     offset: quatRotate(local, scale3(sub3(scale3(mid, depth), centerRay), 1 / size)),
-    scale: depth * (norm3(across) + norm3(down)) / (2 * size),
+    scale: level ? 1 : depth * (norm3(across) + norm3(down)) / (2 * size),
   };
 }
 

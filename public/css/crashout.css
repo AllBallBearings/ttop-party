@@ -105,6 +105,17 @@
   .co-picker b { font-size: 16px; }
   .co-picker button { width: 38px; }
   .co-guide { font-size: 11px; }
+  /* In AR the approach runs through the right half of the view. Leave
+     that strip clear between the car picker and launch controls. */
+  .co-ready:has(.co-view[hidden]) .co-garage {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: calc(72px + max(12px, env(safe-area-inset-right)));
+    width: min(36vw, 280px);
+  }
+  [data-crashout=ready] .co:has(.co-view[hidden]) .co-bottom {
+    bottom: calc(66px + max(18px, env(safe-area-inset-bottom)));
+  }
 }
 .co .co-view { float: right; padding: 9px 11px; background: #192940d9; font-size: 11px; border-radius: 0 0 6px 6px; }
 .co, .co-results, .crashout-active .action-btn { font-family: system-ui, sans-serif; }

@@ -3,7 +3,8 @@ import test from 'node:test';
 import * as THREE from '../../public/vendor/three/three.module.js';
 import { ARTracker } from '../../public/js/arTracker.js';
 import { orientCrashout } from '../../public/js/games/crashoutClient.js';
-import { courses } from '../../public/js/shared/crashoutCourses.js';
+import { courses, elevation } from '../../public/js/shared/crashoutCourses.js';
+import { makeBoard } from '../../public/js/games/crashoutArt.js';
 import { CrashRun } from '../../public/js/shared/crashoutPhysics.js';
 import { Intrinsics } from '../../public/lib/plinth/core/camera-model.js';
 import { quatFromAxisAngle, quatFromYaw, quatMul, quatRotate } from '../../public/lib/plinth/core/math.js';
@@ -56,7 +57,7 @@ test('QR clients share one physical course, including a sideways gravity estimat
     [[0, .45, .45], quatFromYaw(0), Math.PI / 2, 0],
   ]) {
     const { screen, world, root, board, pose } = sight(eye, error, roll);
-    const actual = (x, y, z) => quatRotate(error, [z - 62, y, -x].map(v => v * .032 * half));
+    const actual = (x, y, z) => quatRotate(error, [z, y, -x].map(v => v * .04 * half));
     // Road base, roof and both course axes, in the same physical frame.
     for (const point of [[0, 0, 0], [10, 0, 62], [10, 12, 62], [0, 0, 124]]) {
       world(...point).forEach((v, i) => close(v, actual(...point)[i]));
@@ -73,11 +74,43 @@ test('QR clients share one physical course, including a sideways gravity estimat
       const axis = side ? 0 : 1;
       const direction = side || 1;
       assert.ok(direction * (start[axis] - junction[axis]) > 100, course.name);
-      assert.ok(start[0] > 0 && start[0] < K.width && start[1] > 0 && start[1] < K.height);
+      close(junction[0], K.cx);
+      close(junction[1], K.cy);
       run.launch(.9);
       for (let i = 0; i < 60; i++) run.step(1 / 60, { stickX: 0 });
       assert.ok(direction * (start[axis] - player()[axis]) > 0, 'moving toward junction');
     }
+  }
+});
+
+test('changing scale keeps the crossroads at the physical QR center', () => {
+  for (const angle of [0, .05, .25, -Math.PI / 2]) {
+    const error = quatFromAxisAngle([1, 0, 0], angle);
+    const { marker, board, root, world } = sight([0, .45, .45], error);
+    for (const scale of [.5, .8, 1, 1.8, 2]) {
+      board.scale.setScalar(marker.lastMeasurement.size * scale / 2);
+      orientCrashout(root, false, marker.anchor.surfaceAlignment, scale);
+      world(0, 0, 0).forEach(v => close(v, 0));
+    }
+  }
+});
+
+test('all approaches are narrow, uncovered decks through the launch area', () => {
+  for (const [index, course] of courses.entries()) {
+    const mesh = makeBoard(course, index);
+    const vertices = mesh.geometry.attributes.position;
+    let extent = 0;
+    for (let i = 0; i < vertices.count; i++) {
+      const z = vertices.getZ(i);
+      if (z <= 26.1) continue;
+      extent = Math.max(extent, z);
+      assert.ok(Math.abs(vertices.getX(i)) < 5.4, course.name);
+      const height = vertices.getY(i) - elevation(course, -z);
+      assert.ok(height > -1.6 && height < 1, course.name + ' ' + z + ' ' + height);
+    }
+    assert.ok(extent >= -course.start + 10);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
   }
 });
 
@@ -108,6 +141,7 @@ test('overhead tap records screen right once and leaves the course on the plane'
   t.engine.frameState.pose.q = quatFromYaw(2);
   const root = new THREE.Group();
   orientCrashout(root, false, t.anchor.surfaceAlignment);
+  assert.deepEqual(root.position.toArray(), origin);
   const start = root.localToWorld(new THREE.Vector3(0, 0, 124)).normalize().toArray();
   const right = quatRotate(q, [1, 0, 0]);
   quatRotate(t.anchor.rotation, start).forEach((v, i) => close(v, right[i]));
