@@ -43,6 +43,17 @@ export function renderGameGraphic(gameId) {
           <path d="M84,32 L82,48 M82,48 L75,58 M82,48 L92,56 M83,37 L72,34" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round"/>
         </svg>`;
 
+    case 'crashout':
+      return `<svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true">
+        <rect width="112" height="88" rx="12" fill="#162541"/>
+        <path fill="#ff7226" d="M23 60V39H9V23L32 33V12H46L52 26L71 5V25L97 12L88 36H105V52L80 60Z"/>
+        <path fill="#ffe66b" d="M29 52L17 34L43 43L40 24L53 37L65 21V39L87 30L76 56Z"/>
+        <path fill="#10152a" d="M18 48H28L37 33H75L85 48H94V77H76V71H36V77H18Z"/>
+        <path fill="#ff3942" d="M21 49H30L39 36H73L82 49H91V66H21Z"/>
+        <path fill="#253659" d="M35 49L42 39H70L77 49Z"/>
+        <path stroke="#fff9b6" stroke-width="6" d="M24 57H39M73 57H88"/>
+        <path stroke="#181832" stroke-width="5" d="M43 61H69"/>
+      </svg>`;
     case 'pixel-hoops':
       return `
         <svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true">

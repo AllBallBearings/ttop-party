@@ -25,7 +25,9 @@ const BOARD_UNIT_M = MARKER_SIZE_M / 2;
 const ASSUMED_CAMERA_HEIGHT_M = 0.45;
 
 export class ARTracker {
-  constructor({ videoEl, canvasEl, onStatus }) {
+  constructor({ videoEl, canvasEl, onStatus, surfaceScan = false }) {
+    this.surfaceScan = surfaceScan;
+    this.surfaceReady = false;
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
     this.onStatus = onStatus || (() => {});
@@ -50,6 +52,7 @@ export class ARTracker {
     this.ar = new PlinthThree({
       canvas: canvasEl,
       cameraHeight: ASSUMED_CAMERA_HEIGHT_M,
+      tracker: { verifiedSurfacesOnly: surfaceScan },
       capture: { video: videoEl, resolution: 'high' },
       near: 0.01,
       far: 60,
@@ -223,13 +226,23 @@ export class ARTracker {
       }
       return;
     }
-    const hit = this.ar.hitTest(x, y, [HitTestType.DETECTED_SURFACE, HitTestType.ESTIMATED_SURFACE])[0];
+    const hit = this.surfaceScan
+      ? this._surfaceHit(x, y)
+      : this.ar.hitTest(x, y, [HitTestType.DETECTED_SURFACE, HitTestType.ESTIMATED_SURFACE])[0];
     if (!hit) return;
     if (this.anchor && this.anchorSource === 'tap') this.engine.removeAnchor(this.anchor);
     // Face the board's +Z side (its "front") toward the player.
     this.anchor = this.engine.createAnchor(hit.position, hit.rotation, { source: 'tap' });
     this.anchorSource = 'tap';
     this._emitStatus({ message: 'Board placed — tap elsewhere to move it' });
+  }
+
+  _surfaceHit(x, y) {
+    if (this.engine.trackingStatus !== 'NORMAL') return null;
+    const hits = this.ar.hitTest(x, y, [HitTestType.DETECTED_SURFACE]);
+    return hits.find(({ plane, position }) =>
+      position[1] < this.engine.frameState.pose.t[1] &&
+      plane.maxX - plane.minX > .08 && plane.maxZ - plane.minZ > .08);
   }
 
   get hasAnchoredOnce() {
@@ -372,6 +385,9 @@ export class ARTracker {
     if (this.mode === 'preview') message = '3D Tabletop View';
     else if (!this.cameraStarted) message = 'Starting camera...';
     else if (qrSeen) message = 'QR detected — hold steady to lock...';
+    else if (this.surfaceScan && !anchored) message = this.surfaceReady
+      ? 'Surface detected · Tap the green target'
+      : 'Scanning · Move sideways over a textured table';
     else if (reason === 'RELOCALIZING') message = 'Point back at the table';
     else if (!anchored) {
       message = tracking === 'NORMAL'
@@ -388,6 +404,7 @@ export class ARTracker {
       locked: this.locked,
       stale,
       qrSeen,
+      surfaceReady: this.surfaceScan && this.surfaceReady,
       tracking,
       reason,
       hasImu: !!engine.imu?.available,
@@ -397,19 +414,32 @@ export class ARTracker {
     });
   }
 
-  update() {
+  update(dt, previewView) {
     if (this.mode === 'preview') {
-      const camX = Math.sin(this.previewAngle) * Math.cos(this.previewPitch) * this.previewDist;
-      const camY = Math.sin(this.previewPitch) * this.previewDist;
-      const camZ = Math.cos(this.previewAngle) * Math.cos(this.previewPitch) * this.previewDist;
-      this.previewCamera.position.set(camX, camY, camZ);
-      this.previewCamera.lookAt(0, this.previewLookAtY, 0);
+      this.previewEnv.visible = !previewView;
+      if (previewView) {
+        // Optional game camera in board units, never applied to the AR pose.
+        this.previewCamera.position.copy(previewView.eye).multiplyScalar(this.boardScale);
+        this.previewCamera.lookAt(previewView.target.clone().multiplyScalar(this.boardScale));
+      } else {
+        const camX = Math.sin(this.previewAngle) * Math.cos(this.previewPitch) * this.previewDist;
+        const camY = Math.sin(this.previewPitch) * this.previewDist;
+        const camZ = Math.cos(this.previewAngle) * Math.cos(this.previewPitch) * this.previewDist;
+        this.previewCamera.position.set(camX, camY, camZ);
+        this.previewCamera.lookAt(0, this.previewLookAtY, 0);
+      }
       // Preview renders the board at game-unit scale around the origin.
       this.boardRoot.scale.setScalar(this.boardScale);
       this.renderer.setRenderTarget(null);
-      this.renderer.setClearColor(0x0b1220, 1);
+      this.renderer.setClearColor(previewView?.sky ?? 0x0b1220, 1);
       this.renderer.clear();
+      const fog = this.scene.fog;
+      if (previewView?.fog) {
+        this.scene.fog = previewView.fog.clone();
+        this.scene.fog.density /= this.boardScale;
+      }
       this.renderer.render(this.scene, this.previewCamera);
+      this.scene.fog = fog;
       return;
     }
     this._applyBoardScale();
@@ -428,5 +458,12 @@ export class ARTracker {
     this.lights.hemi.intensity = 1.2 * this.ar.lightScale;
     this.lights.dir.intensity = 1.35 * this.ar.lightScale;
     this.ar.update(performance.now());
+    if (this.surfaceScan && !this.anchor) {
+      const hit = this._surfaceHit(window.innerWidth / 2, window.innerHeight / 2);
+      if (this.surfaceReady !== Boolean(hit)) {
+        this.surfaceReady = Boolean(hit);
+        this._emitStatus();
+      }
+    }
   }
 }

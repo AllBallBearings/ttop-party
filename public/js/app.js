@@ -341,6 +341,7 @@ function handleGameStarted(msg) {
   clientGame = createClientGame(msg.gameId, arTracker.boardRoot, msg.config, selfPlayerId, {
     sendAction: (extra) => sendGameAction(extra),
     onGameEvent: handleGameEvent,
+    isPreview: () => arTracker.mode === 'preview',
   });
   arTracker.setPreviewDist(clientGame?.preferredPreviewDist || 13.5);
   arTracker.setPreviewLookAtY(clientGame?.preferredPreviewLookAtY ?? 0.4);
@@ -351,7 +352,7 @@ function handleGameStarted(msg) {
   els.lobbyModal.classList.add('hidden');
   els.roundBanner.classList.add('hidden');
   syncPlayUi();
-  maybeShowHomeScreenTip();
+  if (!surfaceScan) maybeShowHomeScreenTip();
 }
 
 function handleReturnedLobby() {
@@ -383,7 +384,9 @@ const hostController = new HostController({
   },
 });
 
+const surfaceScan = new URLSearchParams(location.search).get('crashout') === 'surface';
 const arTracker = new ARTracker({
+  surfaceScan,
   videoEl: els.video,
   canvasEl: els.canvas,
   onStatus: (status) => {
@@ -400,7 +403,7 @@ const arTracker = new ARTracker({
     if (els.menuStatusDot) els.menuStatusDot.className = dotClass;
     if (els.anchorStatusDot) els.anchorStatusDot.className = dotClass;
     if (els.anchorStatusText) els.anchorStatusText.textContent = status.message;
-    if (els.anchorReticle) els.anchorReticle.classList.toggle('qr-seen', Boolean(status.qrSeen));
+    if (els.anchorReticle) els.anchorReticle.classList.toggle('qr-seen', Boolean(status.surfaceReady || (!surfaceScan && status.qrSeen)));
 
     const needsMotion = status.mode === 'ar' && status.needsMotionPermission;
     els.modeBtn.textContent = status.mode === 'preview' ? 'Switch to AR Camera' : 'Switch to 3D View';
@@ -672,6 +675,7 @@ const DEFAULT_BUTTON_UI = {
 function setActionButton(btn, icon, label) {
   const iconEl = btn.querySelector('.btn-icon');
   const labelEl = btn.querySelector('.btn-label');
+  if (btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
   if (iconEl && iconEl.textContent !== icon) iconEl.textContent = icon;
   if (labelEl && labelEl.textContent !== label) labelEl.textContent = label;
 }
@@ -689,7 +693,8 @@ function handleGameState(state) {
 
   // Games can supply their own HUD rows and button labels.
   if (clientGame.getHudPlayers) {
-    renderHudPlayers(clientGame.getHudPlayers(state));
+    const rows = clientGame.getHudPlayers(state);
+    if (rows) renderHudPlayers(rows);
     const labels = clientGame.controlLabels || {};
     const icons = { JUKE: '💨', BLOCK: '✋', SHOOT: '🏀', STEAL: '🫳' };
     setActionButton(els.jumpBtn, labels.jumpIcon || icons[labels.jump] || '·', labels.jump || '');
@@ -698,7 +703,7 @@ function handleGameState(state) {
     els.shootBtn.classList.toggle('unarmed', !labels.armed);
     els.shootBtn.style.borderColor = '';
     els.shootBtn.style.boxShadow = '';
-    els.shootBadge.textContent = labels.badge || '';
+    if (els.shootBadge.textContent !== (labels.badge || '')) els.shootBadge.textContent = labels.badge || '';
   } else {
     renderHudPlayers(state.players);
   }
@@ -724,7 +729,8 @@ function handleGameState(state) {
 
   if (state.phase === 'round_over') {
     els.roundBanner.classList.remove('hidden');
-    els.roundBannerTitle.textContent = state.winnerName
+    els.roundBannerTitle.textContent = state.gameId === 'crashout' && state.players.length === 1
+      ? 'Run complete' : state.winnerName
       ? `${state.winnerName} Wins!`
       : 'Draw!';
     els.roundBannerSub.textContent = isSelfHost()
@@ -756,7 +762,7 @@ function renderInviteQr() {
   els.joinUrlText.textContent = joinUrl;
 }
 
-function enterSoloMode() {
+function enterSoloMode(addBot = true) {
   soloMode = true;
   if (ws) {
     ws.close();
@@ -774,7 +780,7 @@ function enterSoloMode() {
     isBot: false,
   }];
   hostController.activate(humanPlayers);
-  if (hostController.bots.length === 0) {
+  if (addBot && hostController.bots.length === 0) {
     hostController.addBot();
   }
   renderLobby();
@@ -1192,7 +1198,7 @@ function animate(now) {
   lastFrame = now;
 
   if (clientGame) clientGame.update(dt);
-  arTracker.update(dt);
+  arTracker.update(dt, clientGame?.previewView);
   updateViewYaw(dt);
   if (DEBUG && now - (updateDebugReadout.last || 0) > 200) {
     updateDebugReadout.last = now;
@@ -1203,6 +1209,17 @@ function animate(now) {
 // Boot
 setLobbyStep('setup');
 els.relayInput.value = getSavedRelayUrl();
-connectRelay();
+if (surfaceScan) {
+  // This entry point works on static hosting even if the room relay is down.
+  document.body.classList.add('surface-scan');
+  els.anchorPrompt.querySelector('p').textContent = 'Point down at a well-lit table with visible detail. Move your phone slowly from side to side.';
+  const link = els.anchorPrompt.querySelector('a');
+  link.href = './crashout.html';
+  link.textContent = 'Open the Quick Look preview';
+  enterSoloMode(false);
+  hostController.startGame('crashout', { startPaused: true });
+} else {
+  connectRelay();
+}
 arTracker.startCamera();
 requestAnimationFrame(animate);

@@ -9,6 +9,15 @@ export const GAME_CATALOG = [
     controlsHint: 'Stick moves relative to you: Up=Away, Down=Toward you • Jump • Shoot',
   },
   {
+    id: 'crashout',
+    name: 'Crashout',
+    tagline: 'Race into traffic. Chain wrecks for medals and the biggest payout!',
+    minPlayers: 1,
+    maxPlayers: 8,
+    status: 'playable',
+    controlsHint: 'Tap green to launch • Steer & boost • Push the wreck and tap Crashbreaker',
+  },
+  {
     id: 'pixel-hoops',
     name: 'Pixel Hoops 1-on-1',
     tagline: '8-bit NES 1-on-1 half-court hoops. First to 11, winner stays on!',

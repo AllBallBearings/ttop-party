@@ -10,7 +10,7 @@ const { RoomManager } = require('./roomManager');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-const CERTS_DIR = path.join(ROOT_DIR, 'certs');
+const CERTS_DIR = process.env.TTOP_CERTS_DIR || path.join(ROOT_DIR, 'certs');
 const THREE_BUILD_DIR = path.join(ROOT_DIR, 'node_modules', 'three', 'build');
 const JSQR_DIST_DIR = path.join(ROOT_DIR, 'node_modules', 'jsqr', 'dist');
 
@@ -28,6 +28,7 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.usdz': 'model/vnd.usdz+zip',
   '.ico': 'image/x-icon',
 };
 

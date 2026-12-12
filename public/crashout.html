@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crashout • Place on your table</title>
+<style>
+* { box-sizing: border-box }
+body { background:#101c33; color:white; font: 16px/1.45 system-ui,sans-serif; margin: auto; max-width: 480px; padding: max(20px, env(safe-area-inset-top)) 20px 36px }
+h1 { font: italic 1000 38px/1 system-ui; letter-spacing:-2px; margin: 10px 0 }
+span { color:#ff693f }
+h2 { margin: 22px 0 4px; font-size: 19px }
+p { color:#c6d7eb; margin: 6px 0 12px }
+a { display:block; color:white; font-weight:800; text-align:center; background:#d53818; border-radius:12px; padding:15px; text-decoration:none }
+a[rel=ar] { padding:0; overflow:hidden; background:#235992 }
+img { width:100%; height: min(31vh, 255px); object-fit:cover; object-position:50% 49%; display:block }
+b { display:block; padding:14px }
+small { display:block; margin-top:10px; color:#aec5e2 }
+</style>
+<h1>CRASH<span>OUT</span></h1>
+<p>Find a well-lit table. No printout needed.</p>
+<a rel="ar" href="./assets/crashout/Crashout.usdz"><img src="./assets/crashout/tabletop.png" alt="Cross Traffic junction"><b>Place on your table · AR Quick Look</b></a>
+<p>Choose <strong>AR</strong> and slowly move your phone over the table. This is a static preview. Pinch to resize.</p>
+<small>If Chrome downloads the model, open it from Files, or open this page in Safari and tap the picture.</small>
+<h2>Play on your table</h2>
+<p>Allow camera and motion access, then move sideways slowly until the surface indicator turns green. Tap the table to place the game.</p>
+<a id="play" href="./?crashout=surface">Play Crashout</a>
+<small>Solo play uses the camera and runs in your browser. For shared games, <a style="display:inline;background:none;padding:0" href="./">open the room lobby</a>.</small>
+<script>
+if (location.protocol === 'http:' && !['localhost','127.0.0.1'].includes(location.hostname)) {
+  const play = document.getElementById('play');
+  const url = new URL(play.href);
+  url.protocol = 'https:';
+  url.port = '3443';
+  play.href = url.href;
+  fetch('./api/info').then(r => r.json()).then(info => {
+    url.port = info.httpsPort;
+    play.href = url.href;
+  }).catch(() => {});
+}
+</script>
+</html>

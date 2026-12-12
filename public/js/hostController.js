@@ -1,3 +1,4 @@
+import { CrashoutEngine } from './shared/crashoutEngine.js';
 import { StickmanShowdownEngine } from './shared/stickmanShowdownEngine.js';
 import { PixelHoopsEngine, normalizeBotDifficulty } from './shared/pixelHoopsEngine.js';
 import { PandaRamenEngine } from './shared/pandaRamenEngine.js';
@@ -165,7 +166,10 @@ export class HostController {
         this._broadcastHostMeta();
       },
     };
-    if (def.id === 'pixel-hoops') {
+    if (def.id === 'crashout') {
+      const course = this.activeEngine instanceof CrashoutEngine ? this.activeEngine.course : 0;
+      this.activeEngine = new CrashoutEngine(roster, callbacks, course);
+    } else if (def.id === 'pixel-hoops') {
       this.activeEngine = new PixelHoopsEngine(this._hoopsLineup(roster), callbacks, Math.random, { botDifficulty: this.botDifficulty });
     } else if (def.id === 'panda-ramen') {
       this.activeEngine = new PandaRamenEngine(roster, callbacks, Math.random, { botDifficulty: this.botDifficulty });

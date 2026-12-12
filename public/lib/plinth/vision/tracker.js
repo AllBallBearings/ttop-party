@@ -800,7 +800,10 @@ export class Tracker {
    * testing and visualisation.
    */
   exportPoints(onlyTracked = false) {
-    const pts = this.points.filter((p) => p.weight() > 0 && (!onlyTracked || p.tracked));
+    // A markerless surface scan must not mistake provisional camera-height
+    // projections for measured support. Require parallax across keyframes.
+    const pts = this.points.filter(p => p.weight() > 0 && (!onlyTracked || p.tracked)
+      && (!this.cfg.verifiedSurfacesOnly || p.verified || p.kind === KIND_TRI));
     const out = new Float32Array(pts.length * 4);
     pts.forEach((p, i) => {
       out[i * 4] = p.X[0];
