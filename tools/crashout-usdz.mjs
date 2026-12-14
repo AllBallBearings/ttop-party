@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { Vector3 } from 'three';
 import { makeBoard, decodeCar } from '../public/js/games/crashoutArt.js';
 import { courses, cars } from '../public/js/shared/crashoutCourses.js';
+import { MODEL_SCALE } from '../public/js/shared/crashoutScene.js';
 import { CrashRun } from '../public/js/shared/crashoutPhysics.js';
 
 const course = courses[0];
@@ -18,7 +19,7 @@ function add(mesh) {
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
     // Match the playable tabletop's quarter-turn about +Y.
-    vertices.push('(' + [point.z, point.y + 1.9, -point.x].map(v => +(v * .001934).toFixed(6)).join(',') + ')');
+    vertices.push('(' + [point.z, point.y + 1.9, -point.x].map(v => +(v * MODEL_SCALE).toFixed(6)).join(',') + ')');
   }
   for (let i = 0; i < index.count; i += 3) {
     const tri = index.array.subarray(i, i + 3);

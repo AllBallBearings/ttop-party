@@ -136,3 +136,39 @@
   background: #10223d26;
 }
 .surface-scan .anchor-reticle.qr-seen { background: #22c55e42; }
+
+#citySize {
+  display: flex; gap: 8px; align-items: center; color: #e0f2fe;
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+#citySpan { color: #7bf2d4; }
+#cityScale { min-width: 50px; flex: 1; height: 32px; accent-color: #47dfc0; }
+.co-replay .co-bottom {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: min(94vw, 404px); border-radius: 14px; overflow: hidden;
+  background: #101e34f5; border: 1px solid #6282a6;
+}
+.co-replay .co-guide { color: #83f3de; padding: 7px 8px 0; background: none; }
+.co-film { padding: 0 8px 8px; }
+.co-strip, .co-transport > div { display: flex; align-items: center; gap: 5px; }
+.co-strip time { font-size: 12px; min-width: 43px; }
+.co-seek {
+  flex: 1; min-width: 0; height: 44px; accent-color: #65f1d1;
+  touch-action: none; pointer-events: auto; cursor: pointer;
+  background: linear-gradient(#ffb64f, #ffb64f) var(--impact) center / 3px 25px no-repeat;
+}
+.co-transport button {
+  flex: 1; min-width: 0; min-height: 44px; padding: 4px 0;
+  border-radius: 8px; font-size: clamp(10px, 3vw, 12px); background: #314965;
+}
+.co-transport .co-toggle { background: #67f3d1; color: #0d2030; flex: 1.3; }
+.co-transport .co-rates { margin-top: 5px; }
+.co-rates button { background: #1c314b; font-size: 14px; }
+.co-rates button[aria-pressed=true] { color: #74ffdc; box-shadow: inset 0 0 0 2px #58d6c4; }
+@media (orientation: landscape) and (max-height: 570px) {
+  .co-replay .co-bottom { width: min(94vw, 740px); }
+  .co-replay .co-transport { display: flex; gap: 10px; }
+  .co-transport > div { flex: 1.5; }
+  .co-transport .co-rates { flex: 1; margin: 0; }
+  .co-transport button { font-size: 11px; }
+}

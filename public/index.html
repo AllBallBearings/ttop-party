@@ -66,6 +66,9 @@
   <div id="placeConfirmBar" class="place-confirm-bar hidden">
     <div class="place-confirm-card">
       <div id="placeConfirmText" class="place-confirm-text">Board placed! Tap elsewhere to adjust, or tap Start Game.</div>
+      <label id="citySize" class="hidden" for="cityScale">City size <span id="citySpan">≈ 75 cm</span>
+        <input type="range" id="cityScale" min="0.5" max="1.8" step="0.1" value="1" aria-label="Crashout city scale">
+      </label>
       <div class="place-confirm-actions">
         <button id="confirmPlayBtn" class="primary-btn" type="button">Start Game</button>
         <button id="adjustBoardBtn" class="secondary-btn" type="button">Move Board</button>

@@ -21,7 +21,7 @@ const MARKER_PAYLOAD = 'TABLETOP-AR-ANCHOR-V1';
 // a version-3 code (29 modules) is 11 * 29 / 33 = 9.67 cm between its corners.
 const MARKER_SIZE_M = 0.0967;
 // Game units: the board was designed around the marker's half-width = 1 unit.
-const BOARD_UNIT_M = MARKER_SIZE_M / 2;
+export const BOARD_UNIT_M = MARKER_SIZE_M / 2;
 // Typical phone height above a table when looking down at it.
 const ASSUMED_CAMERA_HEIGHT_M = 0.45;
 

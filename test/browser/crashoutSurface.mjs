@@ -31,7 +31,7 @@ if (qr) {
   const matrix = Array.from(modules, (_, y) => Array.from(modules, (_, x) => code.isDark(y, x)));
   scene.qr = { matrix, size: .0967, center: [0, 0] };
 }
-const eye = landscape ? [0, .47, .27] : [0, .45, .47];
+const eye = landscape ? [0, .83, .89] : [0, .45, .47];
 // Sweep to build the map, then hold the phone still for placement.
 const poses = Array.from({ length: 48 }, (_, i) => ({
   q: lookAtQuat(eye, [0, 0, 0]),
@@ -75,7 +75,9 @@ try {
     const player = course.getObjectByName('Crashout player');
     const screen = obj => obj.getWorldPosition(obj.position.clone()).project(t.camera);
     const up = course.up.clone().transformDirection(course.matrixWorld).transformDirection(t.camera.matrixWorldInverse);
-    return { source: t.anchorSource, start: screen(player).x, junction: screen(course).toArray().slice(0, 2), up: up.toArray() };
+    const edge = x => course.localToWorld(course.position.clone().set(x, 0, 0));
+    const span = edge(-26).distanceTo(edge(26));
+    return { span, source: t.anchorSource, start: screen(player).x, junction: screen(course).toArray().slice(0, 2), up: up.toArray() };
   });
   const projection = await project();
   console.log(projection);
@@ -95,12 +97,24 @@ try {
     assert.ok(view.start > x + .3, 'launch on the right');
   }
   checkCenter(projection);
+  assert.ok(Math.abs(projection.span - .75) < .035, 'city spans 75 cm at default scale');
   if (landscape) {
-    assert.ok(projection.start < .95, 'launch visible from a landscape overview');
+    assert.ok(projection.start > 1, 'the approach can extend past the table');
+    if (process.env.CRASHOUT_SHOTS) {
+      await page.screenshot({
+        path: process.env.CRASHOUT_SHOTS + '/city.png',
+        style: '#placeConfirmBar, #hudMenuBtn { visibility: hidden !important; }',
+      });
+    }
     for (const scale of [.5, 1.8, 1]) {
-      await page.evaluate(scale => window.__tabletop.arTracker.setBoardScale(scale), scale);
+      await page.locator('#cityScale').evaluate((slider, scale) => {
+        slider.value = scale;
+        slider.dispatchEvent(new Event('input'));
+      }, scale);
       await page.waitForTimeout(300);
-      checkCenter(await project());
+      const scaled = await project();
+      checkCenter(scaled);
+      assert.ok(Math.abs(scaled.span - scale * projection.span) < .01);
       if (scale === .5 && process.env.CRASHOUT_SHOTS) {
         await page.screenshot({ path: process.env.CRASHOUT_SHOTS + '/qr-half-scale.png' });
       }

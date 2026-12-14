@@ -1,4 +1,5 @@
-import { cars, elevation } from './crashoutCourses.js';
+import { cityLots, MAX_EVENTS, EFFECT_LIFE } from './crashoutScene.js';
+import { cars, courses, elevation } from './crashoutCourses.js';
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const wrap = v => v - 68 * Math.floor((v + 34) / 68);
@@ -32,14 +33,14 @@ function eta(course, spec, z, speed, boost) {
 const designArrival = eta(null, cars[0], -22, 5, 1.3);
 
 function body(id, spec, x, z, yaw) {
-  return { id, spec, x, z, yaw, y: 0, vx: 0, vz: 0, vy: 0, spin: 0, points: 0, hidden: false };
+  return { id, spec, x, z, yaw, y: 0, vx: 0, vz: 0, vy: 0, spin: 0, crush: 0, dent: 0, points: 0, hidden: false };
 }
 
 // Separating axis test on the two oriented chassis. Return the shortest
 // separation vector's direction (a to b) and penetration in metres.
 function contact(a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
-  if (Math.abs(dx) > 9 || Math.abs(dz) > 9 || Math.abs(a.y - b.y) > 1.65) return;
+  if (Math.abs(dx) > 9 || Math.abs(dz) > 9 || (b.height ? a.y > b.height : Math.abs(a.y - b.y) > 1.65)) return;
   let depth = Infinity, nx, nz;
   for (const car of [a, b]) {
     const other = car === a ? b : a;
@@ -79,6 +80,9 @@ export class CrashRun {
     this.score = this.bonus = this.chain = this.charge = this.breakers = this.after = 0;
     this.boost = 3.2;
     this.contacts = new Map();
+    this.lots = cityLots(courses.indexOf(course));
+    this.buildings = this.lots.map(() => 0);
+    this.eventId = 0;
     this.events = [];
     this.targetDown = false;
   }
@@ -166,8 +170,29 @@ export class CrashRun {
     this.charge = Math.min(1, this.charge + points / 160000);
   }
 
+  // A short, bounded list of active cues travels with each snapshot.
+  // Positive size = blast radius, zero = metal, negative = masonry.
+  impact(x, y, z, size, power) {
+    const round = v => Math.round(v * 100) / 100;
+    if (this.events.length >= MAX_EVENTS) {
+      const i = this.events.findIndex(e => e[5] <= 0);
+      this.events.splice(Math.max(0, i), 1);
+    }
+    this.events.push([++this.eventId, round(this.time), round(x), round(y), round(z), round(size), round(power)]);
+  }
+
+  dent(b, nx, nz, power) {
+    b.crush = Math.min(1, b.crush + power * (1 - .65 * b.crush));
+    // Local impact direction, independent of the wreck's subsequent spin.
+    if (power > (b.peak || 0)) {
+      b.peak = power;
+      b.dent = Math.atan2(nx, nz) - b.yaw;
+    }
+  }
+
   blast(source, radius, strength) {
-    this.events.push([source.x, source.z, radius]);
+    this.impact(source.x, source.y + .65, source.z, radius, 1);
+    this.dent(source, 0, 1, .5);
     let hits = 0;
     for (const b of this.bodies) {
       if (b === source || b.hidden) continue;
@@ -176,6 +201,7 @@ export class CrashRun {
       const falloff = 1 - dist / radius;
       if (falloff <= 0) continue;
       const kick = strength * 15 * falloff;
+      this.dent(b, -dx, -dz, .55 * falloff);
       b.vx += kick * dx / dist;
       b.vz += kick * dz / dist;
       b.vy += kick * .48;
@@ -216,7 +242,10 @@ export class CrashRun {
         this.contacts.set(key, this.time);
         const target = !a.id || !b.points ? b : a;
         this.damage(target, impulse * 58 + speed * 125);
-        this.events.push([(a.x + b.x) / 2, (a.z + b.z) / 2, 0]);
+        const power = clamp(impulse / 22, .16, 1);
+        this.dent(a, nx, nz, power);
+        this.dent(b, -nx, -nz, power);
+        this.impact((a.x + b.x) / 2, Math.max(a.y, b.y) + .65, (a.z + b.z) / 2, 0, power);
         if (target.spec.model === 'Tanker' && !target.exploded && (impulse >= 14 || target.points >= 3000)) {
           target.exploded = true;
           this.award(12000 + 2000 * this.blast(target, 10, 1.15));
@@ -258,15 +287,40 @@ export class CrashRun {
     const ground = elevation(this.course, b.z);
     b.y = Math.max(ground, b.y + b.vy * dt);
     if (b.y === ground) b.vy = b.vy < -3 ? -b.vy * .28 : 0;
-    const corner = Math.abs(b.x) > 7 && Math.abs(b.z) > 7;
-    const limitX = corner && Math.abs(b.z) > Math.abs(b.x) ? 7 : 24.4;
-    if (Math.abs(b.x) > limitX && b.x * b.vx > 0) b.vx *= -.45;
-    if ((b.z > 24.4 || (corner && limitX !== 7)) && b.z * b.vz > 0) b.vz *= -.45;
+    if (Math.abs(b.x) > 24.4 && b.x * b.vx > 0) b.vx *= -.45;
+    if (b.z > 24.4 && b.vz > 0) b.vz *= -.45;
+    this.hitBuildings(b);
+  }
+
+  // Resolve wrecks against the actual lots rather than a square corner
+  // boundary. Walls cost momentum but never award collision points.
+  hitBuildings(b) {
+    if (Math.abs(b.x) < 3 || Math.abs(b.z) < 3) return;
+    for (let i = 0; i < this.lots.length; i++) {
+      const lot = this.lots[i];
+      const hit = contact(b, lot);
+      if (!hit) continue;
+      const { nx, nz, depth } = hit;
+      b.x -= nx * depth;
+      b.z -= nz * depth;
+      const speed = b.vx * nx + b.vz * nz;
+      if (speed <= 0) continue;
+      b.vx -= 1.45 * nx * speed;
+      b.vz -= 1.45 * nz * speed;
+      if (speed < 2) continue;
+      const power = clamp(speed * b.spec.mass / 19000, .15, 1);
+      this.dent(b, nx, nz, power);
+      this.buildings[i] = Math.min(1, this.buildings[i] + power);
+      const x = clamp(b.x, lot.x - lot.spec.width / 2, lot.x + lot.spec.width / 2);
+      const z = clamp(b.z, lot.z - lot.spec.length / 2, lot.z + lot.spec.length / 2);
+      this.impact(x, b.y + .6, z, -1, power);
+    }
   }
 
   step(realDt, input) {
     const dt = this.slow > 0 ? realDt * .3 : realDt;
     this.time += dt;
+    while (this.events.length && this.time - this.events[0][1] > EFFECT_LIFE) this.events.shift();
     this.trafficTime += dt;
     if (this.crashTime === null) this.drive(dt, input);
     else {

@@ -1,7 +1,10 @@
 import * as THREE from '../../vendor/three/three.module.js';
+import { BOARD_UNIT_M } from '../arTracker.js';
+import { MODEL_SCALE } from '../shared/crashoutScene.js';
 import { sound } from '../audio.js';
 import { cars, courses, elevation } from '../shared/crashoutCourses.js';
-import { Batch, makeBoard, makeBackdrop, makeSky, carMesh } from './crashoutArt.js';
+import { Batch, makeBoard, damageCity, makeBackdrop, makeSky, carMesh } from './crashoutArt.js';
+import { CrashoutFx } from './crashoutFx.js';
 import { CrashoutHud } from './crashoutHud.js';
 
 function contactShadow() {
@@ -17,8 +20,7 @@ function contactShadow() {
 }
 
 const SCALE = .125;
-// At 1x the city block spans 10 cm. Its crossroads are the local origin.
-const TABLE_SCALE = .04;
+const TABLE_SCALE = MODEL_SCALE / BOARD_UNIT_M;
 const paints = [0x41afe6, 0xf6d06b, 0xe2edf6, 0x30bc93, 0xd46854, 0x9980d4];
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
@@ -41,10 +43,10 @@ function marker(tint) {
 
 // In Three coordinates the runway starts on +Z. Viewed from above, a
 // quarter-turn about the surface normal sends +Z to QR-right (+X).
-export function orientCrashout(root, preview, alignment, boardScale = 1) {
+export function orientCrashout(root, preview, alignment, boardScale = 1, tableScale = boardScale) {
   root.quaternion.identity();
   root.position.set(0, 0, 0);
-  root.scale.setScalar(preview ? SCALE : TABLE_SCALE);
+  root.scale.setScalar(preview ? SCALE : TABLE_SCALE * tableScale / boardScale);
   if (preview) return;
   if (alignment) {
     root.quaternion.fromArray(alignment.rotation);
@@ -75,7 +77,7 @@ export class CrashoutClient {
     this.root.add(this.backdrop, this.target, this.arrow);
     this.previewView = { eye: new THREE.Vector3(), target: new THREE.Vector3(), sky: 0xacdafa, fog: new THREE.FogExp2(0xb6dcf3, .053) };
     this.vehicles = [];
-    this.fx = [];
+    this.fx = new CrashoutFx(this.root);
     this.shade = contactShadow();
     this.clock = 0;
   }
@@ -125,48 +127,36 @@ export class CrashoutClient {
       this.course.traffic.forEach((l, i) => this.buildVehicle(i + 1, l.spec, l.target));
     }
     if (prev?.course !== s.course || prev?.car !== s.car) this.buildVehicle(0, cars[s.car]);
-    if (prev?.turn !== s.turn || s.frame < prev.frame || prev.course !== s.course) {
-      this.previous = null;
-      this.clearFx();
-    } else if (prev.frame !== s.frame) this.previous = prev;
-    if (prev?.frame !== s.frame) {
+    const next = prev && prev.course === s.course && prev.turn === s.turn && s.frame === prev.frame + 1;
+    if (prev?.frame !== s.frame || prev?.phase !== s.phase || prev?.replay?.playing !== s.replay?.playing) {
+      this.previous = next && (!s.replay || s.replay.playing) ? prev : null;
       this.blend = 0;
-      for (const [x, z, radius] of s.events) this.burst(x, z, radius);
-      if (s.stage === 'driving' && prev?.stage !== 'driving') sound.playNotes([[220], [330], [440]], { gain: .05 });
-      if (s.targetDown && !prev?.targetDown) sound.playNotes([[523], [784]], { gain: .06 });
     }
-    if (s.phase === 'round_over' && prev?.phase === 'crash') sound.playWin();
-  }
-
-  burst(x, z, radius) {
-    if (this.fx.length >= 12) return;
-    if (radius) sound.playExplosion(.85);
-    else if (this.fx.length < 3) sound.playCrush();
-    const b = new Batch();
-    for (let i = 0; i < 16; i++) {
-      const angle = i * 2.4, r = .35 + (i % 4) * .17;
-      const size = radius ? .23 : .14;
-      b.box(r * Math.cos(angle), (i % 5) * .1, r * Math.sin(angle), size, size, size,
-        [0xff4d22, 0xff962c, 0xffe445, 0xfff1c4][i % 4]);
+    // Never trigger one-shot audio on a seek, rewind, replay exit or a
+    // repeated network snapshot. Late guests start with the current view.
+    if (prev && !s.replay && !prev.replay && prev.turn === s.turn && s.frame > prev.frame) {
+      const last = prev.events.at(-1)?.[0] ?? 0;
+      const fresh = s.events.filter(e => e[0] > last);
+      if (fresh.some(e => e[5] > 0)) sound.playExplosion(.85);
+      else if (fresh.length) sound.playCrush();
+      if (s.stage === 'driving' && prev.stage !== 'driving') sound.playNotes([[220], [330], [440]], { gain: .05 });
+      if (s.targetDown && !prev.targetDown) sound.playNotes([[523], [784]], { gain: .06 });
+      if (s.phase === 'round_over') sound.playWin();
     }
-    const mesh = b.mesh();
-    mesh.position.set(x, .85, -z);
-    this.root.add(mesh);
-    this.fx.push({ mesh, age: 0, radius });
-  }
-
-  clearFx() {
-    for (const f of this.fx) remove(f.mesh);
-    this.fx = [];
+    if (prev?.frame !== s.frame || prev?.turn !== s.turn || prev?.course !== s.course) {
+      damageCity(this.board, s.buildings);
+      this.fx.update(s, this.course, this.board.userData.lots);
+    }
   }
 
   update(dt) {
     const s = this.state;
     if (!s) return;
-    this.clock += dt;
+    this.clock = s.phase === 'ready' ? this.clock + dt : s.simTime;
     this.blend = Math.min(1, this.blend + dt * 30);
     this.backdrop.visible = this.isPreview();
-    orientCrashout(this.root, this.backdrop.visible, this.getSurfaceAlignment?.(), this.getBoardScale?.());
+    orientCrashout(this.root, this.backdrop.visible, this.getSurfaceAlignment?.(), this.getBoardScale?.(),
+      this.hud.host ? undefined : s.tableScale);
     this.hud.view.hidden = !this.backdrop.visible;
     this.target.visible = false;
     for (let i = 0; i < s.bodies.length; i++) {
@@ -180,9 +170,12 @@ export class CrashoutClient {
       group.position.set(x, y + .075, -z);
       group.rotation.set(tilt, -lerp(3), 0);
       shadow.position.y = elevation(this.course, z) - y;
-      const damage = i ? b[4] : s.stage === 'crash' ? .65 : 0;
-      mesh.scale.set(1, 1 - damage * .22, 1 - damage * .25);
-      if (mesh.material.uniforms) mesh.material.uniforms.damage.value = damage;
+      const damage = b[4];
+      mesh.scale.y = 1 - damage * .09;
+      if (mesh.material.uniforms) {
+        mesh.material.uniforms.damage.value = damage;
+        mesh.material.uniforms.dent.value = b[5];
+      }
       mesh.rotation.z = clamp(y - elevation(this.course, z), 0, 1) * Math.sin(this.clock * 7 + i) * .45;
       if (i && this.course.traffic[i - 1].target && !s.targetDown) {
         this.target.visible = true;
@@ -194,16 +187,6 @@ export class CrashoutClient {
     this.arrow.position.copy(p);
     this.arrow.position.y += 3.1;
     this.arrow.position.z -= 1.1;
-    this.fx = this.fx.filter(f => {
-      f.age += dt / (f.radius ? .64 : .38);
-      f.mesh.scale.setScalar(.12 + f.age * (f.radius || 3));
-      f.mesh.position.y = .9 + Math.sin(Math.PI * f.age) * 1.75;
-      f.mesh.material.transparent = true;
-      f.mesh.material.opacity = 1 - f.age ** 2;
-      if (f.age < 1) return true;
-      remove(f.mesh);
-      return false;
-    });
     if (this.backdrop.visible) this.camera(p, s);
     this.sky.visible = this.backdrop.visible;
     if (this.sky.visible) this.sky.position.copy(this.previewView.eye).multiplyScalar(1 / SCALE);
@@ -246,6 +229,7 @@ export class CrashoutClient {
   dispose() {
     this.hud.dispose();
     this.shade.dispose();
+    this.fx.dispose();
     remove(this.root);
     this.root.clear();
   }
