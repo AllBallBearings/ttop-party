@@ -27,10 +27,16 @@ The Pages workflow publishes only `public/`. Both recovery options work with the
 Open [Crashout on GitHub Pages](https://allballbearings.github.io/ttop-party/crashout.html) after the Pages workflow has deployed this branch from main. No installation or printed QR is required.
 
 - **Play Crashout** opens a solo game directly at [the surface scanner](https://allballbearings.github.io/ttop-party/?crashout=surface). Allow the camera and tap **Enable 360° Motion** when prompted. Aim down at a well-lit surface with visible detail, about 45 cm away. Move sideways slowly, tap the green ring, then tap **Start Game**. This route only accepts horizontal planes supported by camera motion and mapped features. Scale is approximate. Reflective or plain surfaces can prevent detection. The menu offers **Switch to 3D View**.
-- **AR Quick Look** opens a static, approximately 36 cm wide model of the Cross Traffic junction on iPhone. Tap the image and select AR. If Chrome downloads the USDZ, open the file in Files or try the page in Safari.
+- **AR Quick Look** opens a static Cross Traffic model on iPhone. Its city spans 75 cm at 1× and the launch road extends farther right. Pinch to fit the preview. Tap the image and select AR. If Chrome downloads the USDZ, open the file in Files or try the page in Safari.
 - **Shared games** use the [normal room lobby](https://allballbearings.github.io/ttop-party/). Invite friends with **Invite QR**, then choose Crashout. The printed board marker provides a common physical origin. Players can also place independently or use 3D View. Shared play needs the existing WebSocket relay. The direct scanner and static preview do not.
 
+**Fit the city to the table.** At 1× the 52 m city square spans 75 cm in AR. The crossroads sits on the center of the marker or placement tap. With the QR upright, the start is about 1.7–1.86 m to its right and can extend beyond the table. The host can adjust **City size** during placement or **AR Board Scale** in Setup. Guests follow the host's scale. The 3D chase camera keeps its usual framing.
+
+The size label assumes the QR's black square measures 9.67 cm across (11 cm including its white margin). On an iPad, resize the code to that width or set the scale to about 9.67 divided by the measured black width in cm. A 16 cm code needs about 0.6×. Keep the display size fixed for everyone.
+
 The first driver picks the junction. Each player chooses a car and taps **Launch** in the green band. Steer with the stick, hold **Boost**, or use **Brake**. Push the wreck with the stick after impact, then tap **Break** once the charge reaches 12%. The marked vehicle is worth $25,000. Each driver gets one turn, with a 30-second automatic launch in multiplayer. Replay a turn before passing to the next driver, or replay the final run on the results screen. The host can start another round. Keyboard controls are arrows, Space for brake and F for the main action.
+
+**Replay** follows the host and the driver of the recorded run. Either can drag the timeline to pause on a frame, use the arrow keys or Home/End, jump one second, restart, or play at 0.25×, 0.5×, 1× or 2×. Spectators see the shared time and status. The last frame stays up until you choose **Play again** or **Results**. The recording stores dents, damaged lots and short-lived collision effects at 30 Hz. Seeking restores the scene without changing the final scores. Wrecks bounce off building footprints and can damage them without earning extra points.
 
 The host simulates simplified vehicle collisions at 60 Hz and sends snapshots at the existing room cadence. This version uses the Unity course data and vehicle meshes, with simplified damage and scenery. The converted assets are included under `public/assets/crashout`. To regenerate, run `python3 tools/crashout_vehicles.py PATH_TO_UNITY_RESOURCES/Vehicles`, then `node tools/crashout-usdz.mjs` on macOS with USD utilities installed.
 
@@ -40,6 +46,7 @@ npm test                  # game engine + Plinth unit + tracking-accuracy tests 
 npm run test:ar:browser   # full WebGL/worker pipeline in headless Chromium (needs Playwright)
 node test/browser/crashout.mjs        # Playwright, Chromium and npm start
 node test/browser/crashoutSurface.mjs # Playwright and Chromium, synthetic camera on static subpath
+node test/browser/crashoutSurface.mjs --qr  # add --portrait for a closer QR view
 npm run bench:ar          # accuracy report on rendered camera trajectories
 ```
 

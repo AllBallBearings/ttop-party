@@ -16,8 +16,9 @@ const BOT_COLORS = [
 ];
 
 export class HostController {
-  constructor({ sendRelay, onLocalGameStarted, onLocalState, onLocalReturnedLobby, onHostRosterChange, initialBotDifficulty = 'medium' }) {
+  constructor({ sendRelay, getBoardScale, onLocalGameStarted, onLocalState, onLocalReturnedLobby, onHostRosterChange, initialBotDifficulty = 'medium' }) {
     this.sendRelay = sendRelay;
+    this.getBoardScale = getBoardScale;
     this.onLocalGameStarted = onLocalGameStarted;
     this.onLocalState = onLocalState;
     this.onLocalReturnedLobby = onLocalReturnedLobby;
@@ -88,6 +89,9 @@ export class HostController {
 
     if (this.active) {
       this._broadcastHostMeta();
+      // A guest can join while the host is still sizing the city. No tick
+      // will be sent until placement finishes, so send the paused board now.
+      if (this.paused && this.activeEngine instanceof CrashoutEngine) this.broadcastState();
     }
   }
 
@@ -188,9 +192,7 @@ export class HostController {
     this._broadcastHostMeta();
 
     // Send the initial frame right away so the board & players preview while placing.
-    const initialState = this.activeEngine.getState();
-    this.onLocalState(initialState);
-    this.sendRelay({ type: 'relay_broadcast', payload: { type: 'game_state', state: initialState } });
+    this.broadcastState();
 
     this.lastTickAt = performance.now();
     this.tickTimer = setInterval(() => {
@@ -200,13 +202,16 @@ export class HostController {
       this.lastTickAt = now;
 
       this.activeEngine.tick(dt);
-      const state = this.activeEngine.getState();
-      this.onLocalState(state);
-      this.sendRelay({
-        type: 'relay_broadcast',
-        payload: { type: 'game_state', state },
-      });
+      this.broadcastState();
     }, 33);
+  }
+
+  broadcastState() {
+    if (!this.activeEngine) return;
+    const state = this.activeEngine.getState();
+    if (state.gameId === 'crashout') state.tableScale = this.getBoardScale?.() ?? 1;
+    this.onLocalState(state);
+    this.sendRelay({ type: 'relay_broadcast', payload: { type: 'game_state', state } });
   }
 
   /** Winner stays on court; the next player in line challenges. */

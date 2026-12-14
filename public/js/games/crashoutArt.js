@@ -1,4 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.js';
+import { cityLots, CITY_SIZE } from '../shared/crashoutScene.js';
 import { elevation } from '../shared/crashoutCourses.js';
 
 const cube = new THREE.BoxGeometry();
@@ -98,8 +99,10 @@ function lamp(b, x, y, z) {
 }
 
 function city(b, index) {
-  b.box(0, -1, 0, 52, 1.8, 52, 0x364865);
-  b.box(0, -.05, 0, 52, .1, 52, 0x4e586b);
+  const lots = cityLots(index);
+  b.lots = [];
+  b.box(0, -1, 0, CITY_SIZE, 1.8, CITY_SIZE, 0x364865);
+  b.box(0, -.05, 0, CITY_SIZE, .1, CITY_SIZE, 0x4e586b);
   for (const s of [-1, 1]) {
     b.box(0, .02, s * 16, .21, .04, 20, 0xffcf52);
     b.box(s * 16, .02, 0, 20, .04, .21, 0xffcf52);
@@ -114,8 +117,9 @@ function city(b, index) {
       b.box(16 * s, .24, 16 * t, 18, .14, 18, index === 0 ? 0x80ca74 : 0x8195a2);
       const paint = [0xe47751, 0x368ea7, 0xffbf58, 0x7284ab];
       for (let j = 0; j < 4; j++) {
-        const x = (11.5 + (j % 2) * 9) * s, z = (11.5 + (j >> 1) * 9) * t;
-        const n = (j + (s > 0 ? 1 : 0) + (t > 0 ? 2 : 0)) % 4;
+        const lot = lots[b.lots.length];
+        const { x, z, n, floors, height } = lot;
+        const first = b.positions.length;
         if (index === 3) {
           for (let k = 0; k < n + 2; k++) {
             b.box(x + (k % 2 ? 1.7 : -1.7), 1.65 + Math.floor(k / 2) * 2.7, z, 3.1, 2.6, 7.3, paint[(k + n) % 4]);
@@ -126,8 +130,6 @@ function city(b, index) {
             b.box(x + offset, 4.8, z, 3.6, .9, 4.1, 0xf46343, 0, post);
           }
         } else {
-          const floors = (index === 1 ? 4 : 1) + n;
-          const height = floors * 2.45;
           b.box(x, height / 2, z, 7, height, 7, paint[n]);
           b.box(x, height, z, 7.5, .5, 7.5, 0xf4ebce);
           if (index === 0 && n % 2 === 0) {
@@ -138,6 +140,9 @@ function city(b, index) {
             b.box(x, height + 1.58, z, 5.4, .21, 5.4, 0xf4ebce);
             b.box(x + 1.3, height + 2, z, 1.75, 1.8, 1.75, 0x82b4c0, 0, post);
           }
+          // Recessed cornice and metal trim beneath the parapet.
+          b.box(x, height - .36, z, 7.18, .22, 7.18, 0x775849);
+          b.box(x, .35, z, 7.22, .42, 7.22, 0x555761);
           // Storefront canopies, recessed ground-floor entrances and sun shades.
           b.box(x, 1.14, z - t * 3.6, 1.44, 2.2, .23, 0x19344f);
           b.box(x - s * 3.68, 2.27, z, .84, .36, 7.25, 0xffefc1);
@@ -149,9 +154,13 @@ function city(b, index) {
             for (let dx = -2; dx <= 2; dx += 2) {
               b.box(x + dx, 1.36 + floor * 2.45, z, 1.3, 1.25, 7.14, 0x265070);
               b.box(x - s * 3.5, 1.36 + floor * 2.45, z + dx, .17, 1.25, 1.3, 0x265070);
+              const sky = (floor + n + dx) % 3 ? 0x699cb3 : 0x98c9d3;
+              b.box(x + dx, 1.69 + floor * 2.45, z, 1.24, .49, 7.17, sky);
+              b.box(x - s * 3.6, 1.69 + floor * 2.45, z + dx, .06, .49, 1.24, sky);
             }
           }
         }
+        b.lots.push({ ...lot, first, end: b.positions.length, damage: 0 });
       }
       if (index < 2) for (const a of [10, 16, 22]) {
         const palm = index === 0 && a === 16;
@@ -196,7 +205,40 @@ export function makeBoard(course, index) {
         (i % 2) === (row > 0 ? 1 : 0) ? 0xfff6db : 0x293344, pitch);
     }
   }
-  return b.mesh();
+  const board = b.mesh();
+  board.userData.lots = b.lots;
+  return board;
+}
+
+// Store pristine vertex ranges only for struck lots. Rebuild from that copy
+// on a damage change so reverse seeks can restore the original building.
+export function damageCity(board, damage) {
+  const { position, color } = board.geometry.attributes;
+  let changed = false;
+  board.userData.lots.forEach((lot, id) => {
+    const d = damage[id] || 0;
+    if (lot.damage === d) return;
+    changed = true;
+    lot.damage = d;
+    const { first, end, x, z, height } = lot;
+    lot.rest ??= position.array.slice(first, end);
+    lot.paint ??= color.array.slice(first, end);
+    for (let i = first; i < end; i += 3) {
+      const j = i - first;
+      const px = lot.rest[j], py = lot.rest[j + 1], pz = lot.rest[j + 2];
+      const above = Math.max(0, py - .3);
+      const side = Math.sin(px * .8 + pz * .44);
+      const fold = d * Math.min(1, above / height);
+      position.array[i] = px + fold * Math.sign(x) * (1.1 + side * .46);
+      position.array[i + 1] = py - d * above * (.36 + side * .18);
+      position.array[i + 2] = pz - fold * Math.sign(z) * .95;
+      const soot = 1 - d * (.57 + .22 * Math.cos(px * 1.3 + py + pz));
+      for (let k = 0; k < 3; k++) color.array[i + k] = lot.paint[j + k] * soot;
+    }
+    position.addUpdateRange(first, end - first);
+    color.addUpdateRange(first, end - first);
+  });
+  if (changed) position.needsUpdate = color.needsUpdate = true;
 }
 
 // Only visible with the virtual chase camera. Never occlude the AR feed.
@@ -306,14 +348,27 @@ export function decodeCar(spec, paint, data) {
   mesh.material.dispose();
   mesh.material = new THREE.ShaderMaterial({
     vertexColors: true,
-    uniforms: { damage: { value: 0 } },
+    uniforms: {
+      damage: { value: 0 }, dent: { value: 0 },
+      halfSize: { value: new THREE.Vector2(spec.width / 2, spec.length / 2) },
+    },
     vertexShader: `
       attribute float finish;
+      uniform float damage, dent;
+      uniform vec2 halfSize;
+      varying float buckle;
       varying vec3 n, v, albedo;
       varying float coating;
       void main() {
         n = normalMatrix * normal;
-        vec4 pos = modelViewMatrix * vec4(position, 1.);
+        vec2 hit = vec2(sin(dent), -cos(dent));
+        float impact = dot(position.xz / halfSize, hit);
+        buckle = damage * smoothstep(.18, 1., impact);
+        vec3 bent = position;
+        float crease = sin(position.y * 13. + position.z * 3. + position.x * 7.);
+        bent.xz -= hit * halfSize * buckle * (.31 + .065 * crease);
+        bent.y += buckle * (.12 * crease - .26 * max(0., position.y));
+        vec4 pos = modelViewMatrix * vec4(bent, 1.);
         v = -pos.xyz;
         albedo = color;
         coating = finish;
@@ -324,6 +379,7 @@ export function decodeCar(spec, paint, data) {
       varying vec3 n, v, albedo;
       varying float coating;
       uniform float damage;
+      varying float buckle;
       void main() {
         vec3 N = normalize(n), V = normalize(v);
         vec3 L = normalize(vec3(-.55, .85, .36));
@@ -342,8 +398,10 @@ export function decodeCar(spec, paint, data) {
           else if (coating > 1.5) c = vec3(.007,.013,.032) + env * (.115 + rim * .55);
           else c += env * (.022 + rim * .45) + vec3(.38,.042,.024) * pow(max(0., N.y), 6.) * albedo.r;
           c += vec3(.95,.92,.82) * gleam;
+          if (coating < 1.5) c += vec3(.9,.81,.64) * .11 * smoothstep(.68,.92,R.y) * (1. - rim);
         } else if (coating > 3.5) c = albedo * 1.3;
-        gl_FragColor = vec4(c * (1. - .54 * damage), 1.);
+        c = mix(c, vec3(.045,.032,.03), buckle * .89);
+        gl_FragColor = vec4(c * (1. - .31 * damage), 1.);
         #include <colorspace_fragment>
       }
     `,

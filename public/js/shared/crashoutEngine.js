@@ -1,3 +1,4 @@
+import { REPLAY_SPEEDS } from './crashoutScene.js';
 import { cars, courses } from './crashoutCourses.js';
 import { CrashRun } from './crashoutPhysics.js';
 
@@ -37,6 +38,7 @@ export class CrashoutEngine {
     this.elapsed = 0;
     this.input = neutral();
     this.frames = [];
+    this.crashAt = null;
     this.reviewed = false;
   }
 
@@ -65,6 +67,7 @@ export class CrashoutEngine {
     this.run.launch(this.meter);
     this.phase = 'driving';
     this.elapsed = 0;
+    this.frames.push(this.snapshot());
   }
 
   handleInput(id, input) {
@@ -72,7 +75,17 @@ export class CrashoutEngine {
     const active = this.driver.id === id;
     if (!active && id !== this.host) return;
     if (this.phase === 'replay') {
+      const last = this.frames.length - 1;
       if (action === 'close') this.closeReplay();
+      else if (action === 'speed' && REPLAY_SPEEDS.includes(input.value)) this.rate = input.value;
+      else if (action === 'seek' && Number.isFinite(input.value)) {
+        this.replayIndex = Math.max(0, Math.min(last, Math.round(input.value)));
+        this.playing = false;
+      } else if (action === 'pause') this.playing = false;
+      else if (action === 'play' || action === 'restart') {
+        if (action === 'restart' || this.replayIndex >= last) this.replayIndex = 0;
+        this.playing = true;
+      }
       return;
     }
     if (this.phase === 'results' || this.phase === 'round_over') {
@@ -82,6 +95,8 @@ export class CrashoutEngine {
         this.phase = 'replay';
         this.reviewed = true;
         this.replayIndex = 0;
+        this.playing = true;
+        this.rate = 1;
       }
       return;
     }
@@ -120,13 +135,16 @@ export class CrashoutEngine {
   step() {
     if (this.phase === 'round_over') return;
     const dt = 1 / 60;
-    this.roundTime += dt;
-    this.elapsed += dt;
     if (this.phase === 'replay') {
-      this.replayIndex += .5;
-      if (this.replayIndex >= this.frames.length) this.closeReplay();
+      if (this.playing) {
+        const last = this.frames.length - 1;
+        this.replayIndex = Math.min(last, this.replayIndex + this.rate / 2);
+        if (this.replayIndex === last) this.playing = false;
+      }
       return;
     }
+    this.roundTime += dt;
+    this.elapsed += dt;
     const bot = this.driver.isBot;
     if (this.phase === 'ready') {
       if ((bot && this.elapsed >= 1.18 + .04 * (this.turn % 4)) ||
@@ -146,8 +164,8 @@ export class CrashoutEngine {
     // One bounded tape per room. Replay just streams the same small frames
     // through the relay, so late joiners need no local recording.
     if (Math.round(this.elapsed * 60) % 2 === 0 || done) {
+      if (this.phase === 'crash' && this.crashAt === null) this.crashAt = this.frames.length;
       this.frames.push(this.snapshot());
-      this.run.events.length = 0;
     }
     if (done) {
       this.driver.score = this.run.score;
@@ -165,8 +183,9 @@ export class CrashoutEngine {
       boost: round(r.boost / 3.2), boosting: !!r.boosting, speed: Math.round(r.speed * 3.6),
       charge: Math.floor(r.charge * 100), after: round(r.after), breakers: r.breakers,
       quality: round(r.quality), slow: r.slow > 0, events: r.events.slice(),
+      simTime: round(r.time), buildings: r.buildings.map(round),
       // Slots align with the shared course traffic list, player at index zero.
-      bodies: r.bodies.map(b => b.hidden ? null : [round(b.x), round(b.y), round(b.z), round(b.yaw), round(b.points / b.spec.cap || 0)]),
+      bodies: r.bodies.map(b => b.hidden ? null : [round(b.x), round(b.y), round(b.z), round(b.yaw), round(b.crush), round(b.dent)]),
     };
   }
 
@@ -178,7 +197,8 @@ export class CrashoutEngine {
       gameId: 'crashout', phase: this.phase, course: this.course, car: this.car,
       turn: this.turn, driver: this.driver?.id, players: this.players.map(p => ({ ...p })),
       winnerName: this.winner?.name, meter: round(this.meter), elapsed: round(this.elapsed),
-      frame: index, replayProgress: replay ? index / this.frames.length : 0, reviewed: this.reviewed,
+      frame: index, reviewed: this.reviewed,
+      replay: replay ? { last: this.frames.length - 1, rate: this.rate, playing: this.playing, impact: this.crashAt } : null,
     };
   }
 }

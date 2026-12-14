@@ -82,7 +82,10 @@ test('only the active driver can launch, first driver selects the shared course,
   const total = e.getState().score;
   assert.ok(e.run.targetDown);
   e.handleInput('a', { crashout: 'replay' });
+  e.tick(e.frames.length / 30 + .1);
   assert.equal(e.getState().phase, 'replay');
+  assert.equal(e.getState().replay.playing, false);
+  e.handleInput('a', { crashout: 'close' });
   until(e, 'results');
   assert.equal(e.getState().score, total);
   e.handleInput('a', { crashout: 'next' });
@@ -95,6 +98,7 @@ test('only the active driver can launch, first driver selects the shared course,
   assert.equal(final.players[0].score, total);
   assert.deepEqual(wins, [final.players[0].score > final.players[1].score ? 'a' : 'b']);
   e.handleInput('a', { crashout: 'replay' });
+  e.handleInput('b', { crashout: 'close' });
   until(e, 'round_over');
   assert.equal(wins.length, 1);
   assert.deepEqual(e.getState().players, final.players);
@@ -127,6 +131,27 @@ test('disconnected driver is skipped, bot finishes, host can restart and return 
     assert.equal(state.course, 1);
     host.returnToLobby();
     assert.equal(host.activeEngine, null);
+  } finally {
+    host.deactivate();
+  }
+});
+
+test('host size reaches guests at initial placement, paused join and subsequent adjustment', () => {
+  const noop = () => {}, states = [];
+  let size = .7;
+  const host = new HostController({
+    getBoardScale: () => size,
+    sendRelay: msg => { if (msg.payload.type === 'game_state') states.push(msg.payload.state); },
+    onLocalGameStarted: noop, onLocalState: noop, onHostRosterChange: noop, onLocalReturnedLobby: noop,
+  });
+  try {
+    host.activate([red]);
+    host.startGame('crashout', { startPaused: true });
+    host.syncHumanPlayers([red, blue]);
+    size = 1.4;
+    host.broadcastState();
+    assert.deepEqual(states.map(s => [s.players.length, s.tableScale]), [[1, .7], [2, .7], [2, 1.4]]);
+    assert.ok(states.every(s => s.phase === 'ready' && s.elapsed === 0));
   } finally {
     host.deactivate();
   }

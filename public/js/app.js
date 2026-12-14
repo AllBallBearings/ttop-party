@@ -4,6 +4,7 @@ import { createClientGame } from './games/registry.js';
 import { GAME_CATALOG } from './shared/gameCatalog.js';
 import { WEAPONS } from './shared/stickmanShowdownEngine.js';
 import { GameRoller } from './gameRoller.js';
+import { CITY_METRES } from './shared/crashoutScene.js';
 import { HostController } from './hostController.js';
 import {
   isLocalNodeHost,
@@ -49,6 +50,9 @@ const els = {
   lobbyFullscreenBtn: document.getElementById('lobbyFullscreenBtn'),
   homeScreenTip: document.getElementById('homeScreenTip'),
   homeScreenTipClose: document.getElementById('homeScreenTipClose'),
+  citySize: document.getElementById('citySize'),
+  cityScale: document.getElementById('cityScale'),
+  citySpan: document.getElementById('citySpan'),
   scaleSlider: document.getElementById('scaleSlider'),
   scaleVal: document.getElementById('scaleVal'),
 
@@ -275,13 +279,19 @@ function syncPlayUi() {
   // Show confirmation bar right after placing/moving the AR board.
   const showConfirm = !lobbyOpen && placedUnpinned;
   els.placeConfirmBar.classList.toggle('hidden', !showConfirm);
+  const city = currentGameId === 'crashout';
+  els.citySize.classList.toggle('hidden', !city || !isSelfHost());
+  els.scaleSlider.disabled = city && !isSelfHost();
+  els.scaleVal.textContent = els.scaleSlider.disabled ? 'Set by host' : arTracker.boardScale.toFixed(1) + '×';
   if (showConfirm) {
     if (clientGame) {
       const midRound = Boolean(hostController.activeEngine && hostController.activeEngine.roundTime > 0.15);
       els.confirmPlayBtn.textContent = isSelfHost()
         ? (midRound ? 'Resume Game' : 'Start Game')
         : 'Play Here';
-      els.placeConfirmText.textContent = 'Board placed! Tap table to adjust, or tap below to play.';
+      els.placeConfirmText.textContent = city
+        ? isSelfHost() ? 'Fit the city to your table. Screen QR sizes vary.' : 'City size is set by the host.'
+        : 'Board placed! Tap table to adjust, or tap below to play.';
     } else {
       els.confirmPlayBtn.textContent = 'Lock Board & Continue';
       els.placeConfirmText.textContent = 'Board placed on table! Lock it here to gather players & pick a game.';
@@ -385,6 +395,7 @@ const makeHost = () => new HostController({
   sendRelay,
   initialBotDifficulty: savedBotDifficulty,
   onLocalGameStarted: (msg) => handleGameStarted(msg),
+  getBoardScale: () => arTracker.boardScale,
   onLocalState: (state) => handleGameState(state),
   onLocalReturnedLobby: () => handleReturnedLobby(),
   onHostRosterChange: (meta) => {
@@ -1262,11 +1273,18 @@ els.fullscreenBtn.addEventListener('click', () => {
   closeHudMenu();
 });
 
-els.scaleSlider.addEventListener('input', () => {
-  const val = Number(els.scaleSlider.value);
-  els.scaleVal.textContent = `${val.toFixed(1)}x`;
+function resizeBoard(event) {
+  const val = Number(event.target.value);
+  els.scaleSlider.value = els.cityScale.value = String(val);
+  els.scaleVal.textContent = val.toFixed(1) + '×';
+  els.citySpan.textContent = '≈ ' + Math.round(CITY_METRES * val * 100) + ' cm';
   arTracker.setBoardScale(val);
-});
+  if (isSelfHost() && currentGameId === 'crashout' && hostController.paused) {
+    hostController.broadcastState();
+  }
+}
+els.scaleSlider.addEventListener('input', resizeBoard);
+els.cityScale.addEventListener('input', resizeBoard);
 
 els.joinQrBtn.addEventListener('click', () => {
   renderInviteQr();

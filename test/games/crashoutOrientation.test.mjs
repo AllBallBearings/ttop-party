@@ -19,11 +19,11 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' vs ' + b);
 
 // Render a physical QR into the image using ground truth. The tracker may
 // have a different local coordinate system, including an incorrect vertical.
-function sight(eye, error = quatFromYaw(0), roll = 0) {
+function sight(eye, error = quatFromYaw(0), roll = 0, qrHalf = half) {
   const real = { q: lookAtQuat(eye, origin, roll), t: eye };
   const pose = { q: quatMul(error, real.q), t: quatRotate(error, eye) };
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => {
-    const [u, v] = projectPoint(real, K, [x * half, 0, z * half]);
+    const [u, v] = projectPoint(real, K, [x * qrHalf, 0, z * qrHalf]);
     return { x: u, y: v };
   });
   const marker = new MarkerAnchor({ trackSurface: true, autoScale: false });
@@ -52,12 +52,12 @@ test('QR clients share one physical course, including a sideways gravity estimat
     [[0, .45, .45], quatFromYaw(0), 0, 1],
     [[0, .45, .45], sideways, 0, 1],
     [[0, .45, -.45], quatFromYaw(1.2), 0, -1],
-    [[.24, .55, .39], quatFromAxisAngle([0, 0, 1], .25), 0, 1],
+    [[.24, 1.05, .85], quatFromAxisAngle([0, 0, 1], .25), 0, 1],
     [[0, .65, 0], quatFromYaw(.3), 0, 1],
     [[0, .45, .45], quatFromYaw(0), Math.PI / 2, 0],
   ]) {
     const { screen, world, root, board, pose } = sight(eye, error, roll);
-    const actual = (x, y, z) => quatRotate(error, [z, y, -x].map(v => v * .04 * half));
+    const actual = (x, y, z) => quatRotate(error, [z, y, -x].map(v => v * .75 / 52));
     // Road base, roof and both course axes, in the same physical frame.
     for (const point of [[0, 0, 0], [10, 0, 62], [10, 12, 62], [0, 0, 124]]) {
       world(...point).forEach((v, i) => close(v, actual(...point)[i]));
@@ -95,10 +95,39 @@ test('changing scale keeps the crossroads at the physical QR center', () => {
   }
 });
 
+test('a larger digital QR can be compensated without moving the junction', () => {
+  // Express marker-relative world units back in physical metres. On an
+  // iPad the square between detected corners may actually span 16 cm.
+  const { board, root, marker, world } = sight([.1, .85, .63], quatFromYaw(.1), 0, .08);
+  close(marker.lastMeasurement.size, .16);
+  for (const scale of [1, .6]) {
+    board.scale.setScalar(marker.lastMeasurement.size * scale / 2);
+    orientCrashout(root, false, marker.anchor.surfaceAlignment, scale);
+    const a = world(-26, 0, 0), b = world(26, 0, 0);
+    const span = Math.hypot(...a.map((v, i) => v - b[i]));
+    close(span, .75 * .16 / .0967 * scale);
+    if (scale === .6) assert.ok(Math.abs(span - .75) < .01);
+    world(0, 0, 0).forEach(v => close(v, 0));
+  }
+});
+
 test('all approaches are narrow, uncovered decks through the launch area', () => {
   for (const [index, course] of courses.entries()) {
     const mesh = makeBoard(course, index);
     const vertices = mesh.geometry.attributes.position;
+    // The first box is the slab, without the approach. Measure the baked
+    // vertices in tracker space, also with a different guest scale setting.
+    const slab = Array.from({ length: 24 }, (_, i) => vertices.getZ(i));
+    const { marker, root, board, world } = sight([.24, 1.05, .85]);
+    for (const local of [.5, 1, 1.8]) for (const host of [.5, 1, 1.8]) {
+      board.scale.setScalar(marker.lastMeasurement.size * local / 2);
+      orientCrashout(root, false, marker.anchor.surfaceAlignment, local, host);
+      const left = world(0, 0, Math.min(...slab)), right = world(0, 0, Math.max(...slab));
+      close(right[0] - left[0], .75 * host);
+      close(left[0] + right[0], 0);
+      world(0, 0, 0).forEach(v => close(v, 0));
+      close(world(0, 0, -course.start)[0], -course.start * .75 * host / 52);
+    }
     let extent = 0;
     for (let i = 0; i < vertices.count; i++) {
       const z = vertices.getZ(i);
@@ -142,6 +171,7 @@ test('overhead tap records screen right once and leaves the course on the plane'
   const root = new THREE.Group();
   orientCrashout(root, false, t.anchor.surfaceAlignment);
   assert.deepEqual(root.position.toArray(), origin);
+  close(root.scale.x * half * 52, .75);
   const start = root.localToWorld(new THREE.Vector3(0, 0, 124)).normalize().toArray();
   const right = quatRotate(q, [1, 0, 0]);
   quatRotate(t.anchor.rotation, start).forEach((v, i) => close(v, right[i]));
