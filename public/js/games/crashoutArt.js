@@ -97,41 +97,6 @@ function lamp(b, x, y, z) {
   b.box(x - s * 1.37, y + 4.87, z, .48, .23, .48, 0xffebad, 0, oval);
 }
 
-// The slope runs past a row of stepped storefronts. The skirting on each
-// building extends to the lower end of the sidewalk.
-function storefront(b, s, y, z, i) {
-  const paint = [0xf0ad69, 0x8cc6bd, 0xf5ce88, 0xe98b68, 0xe6bf98, 0x8baac7][i % 6];
-  const accent = [0xe34230, 0x25976c, 0xf6a027, 0x27657b][i % 4];
-  const floors = 2 + (i % 3);
-  const x = s * 11.65, h = floors * 2.85;
-  b.box(x, y + h / 2 - .85, z, 6.9, h + 1.7, 9.84, paint);
-  b.box(x, y + h, z, 7.28, .38, 10, 0xffefc8);
-  b.box(x + s * .68, y + h + .63, z + 1.25, 2.65, 1.1, 3, 0x8f979a);
-  b.box(x + s * .68, y + h + 1.21, z + 1.25, 2.76, .15, 3.1, 0xc4c4bf);
-  for (const offset of [-3.25, -1.1, 1.1, 3.25]) {
-    b.box(s * 8.16, y + .96, z + offset, .14, 3.55, 1.96, 0x24485c);
-    b.box(s * 8.05, y + .68, z + offset, .1, 2.85, .08, 0x987149);
-    for (let j = 1; j < floors; j++) {
-      const level = y + j * 2.85 + 1.6;
-      b.box(s * 8.16, level, z + offset, .14, 1.69, 1.25, 0x385670);
-      b.box(s * 8.07, level + .41, z + offset, .08, .59, 1.17, 0x648ba3);
-      b.box(s * 8.02, level - .89, z + offset, .31, .15, 1.45, 0xffe3bc);
-    }
-  }
-  for (let j = 0; j < 17; j++) {
-    const tint = j % 2 ? 0xffedc5 : accent;
-    const off = z - 4 + j * .5;
-    b.box(s * 7.54, y + 2.63, off, 1, 1, 1, tint, 0, awnings[s]);
-    b.box(s * 6.87, y + 2.12, off, .11, .34, .5, tint);
-  }
-  for (const offset of [-4.52, 4.52]) {
-    b.box(s * 7.61, y + .38, z + offset, .72, 1.55, .84, 0xc89860);
-    b.box(s * 7.61, y + 1.23, z + offset, .99, 1, .99, 0x769538, 0, oval);
-  }
-}
-
-const awnings = { '1': cube.clone().scale(1.58,.1,.5).rotateZ(.48), '-1': cube.clone().scale(1.58,.1,.5).rotateZ(-.48) };
-
 function city(b, index) {
   b.box(0, -1, 0, 52, 1.8, 52, 0x364865);
   b.box(0, -.05, 0, 52, .1, 52, 0x4e586b);
@@ -188,7 +153,10 @@ function city(b, index) {
           }
         }
       }
-      if (index < 2) for (const a of [10, 16, 22]) tree(b, 6.65 * s, .22, a * t, 3.75 + a % 3);
+      if (index < 2) for (const a of [10, 16, 22]) {
+        const palm = index === 0 && a === 16;
+        tree(b, 6.65 * s, .22, a * t, palm ? 7.4 : 3.75 + a % 3, palm);
+      }
       lamp(b, 6.15 * s, .2, 19 * t);
       b.box(5.65 * s, 2.45, 5.65 * t, .23, 4.9, .23, 0x283747);
       b.box(5.65 * s, 4.5, 5.65 * t, .67, 1.65, .67, 0x1f2a3d);
@@ -200,92 +168,34 @@ function city(b, index) {
 export function makeBoard(course, index) {
   const b = new Batch();
   city(b, index);
-  const far = course.points[0][0];
+  // A bare, suspended approach keeps the view into the city open. Leave
+  // enough deck behind the player for the chase camera at launch.
+  const far = course.start - 12;
+  const trim = [0xe5583a, 0x3497ae, 0xe79333, 0x258f95][index];
   for (let z = -26, i = 0; z > far; z -= 2, i++) {
     const end = elevation(course, z);
     const start = elevation(course, z - 2);
     const y = (end + start) / 2;
     const pitch = Math.atan2(end - start, 2);
     const length = Math.hypot(2, end - start);
-    b.box(0, y - .45, z - 1, 10.6, .9, length + .04, 0x454d5e, pitch);
+    b.box(0, y - .35, z - 1, 10.6, .7, length + .04, 0x454d5e, pitch);
     b.box(0, y + .016, z - 1, .18, .024, length, 0xffc64a, pitch);
     for (const s of [-1, 1]) {
       if (i % 2) b.box(2.52 * s, y + .016, z - 1, .14, .024, length, 0xfff8e4, pitch);
-      b.box(4.77 * s, y + .016, z - 1, .15, .024, length, 0xfff8e4, pitch);
-      b.box(5.23 * s, y + .22, z - 1, .52, .52, length + .02, i % 4 < 2 ? 0xff593c : 0xffedd3, pitch);
-      if (index !== 0) b.box(5.33 * s, y + .8, z - 1, .17, .21, length + .02, 0xc8dfed, pitch);
-      if (index !== 0) b.box(5.33 * s, y + .58, z - 1, .16, .62, .18, 0x3d5571);
-      if (i % 7 === 2) lamp(b, 5.82 * s, y + .16, z - 1);
-      if (index === 0) {
-        b.box(s * 10, y - .17, z - 1, 9.45, .7, length + .05, 0xd7bd9e, pitch);
-        if (i % 5 === 2) storefront(b, s, y, z - 1, Math.floor(i / 5) + (s === 1 ? 0 : 3));
-        if (i % 4 === 0) {
-          const palm = (i + s * 4) % 12 === 0;
-          tree(b, s * 6.41, y + .18, z - 1, palm ? 9.6 : 4.9 + (i % 3) * .45, palm);
-        }
-      } else if (index === 2) {
-        const h = 4 + (i % 7) * .65;
-        b.box(10 * s, (y + h) / 2 - 1.05, z - 1, 9.5, y + h + 1.7, 2.01, 0x9a7d78);
-        if (i % 3 === 1) tree(b, (8 + i % 4) * s, y + h - .26, z - 1, 4 + (i % 5), false);
-        if (i % 3 === 0) b.box(7 * s, y + h, z - 1, 2.2, 1.6, 3.8, 0x449f4d, 0, oval);
-        if (i % 6 === 0) b.box(14 * s, y + h - 1, z - 1, 9, 7, 17, 0x76bf63, 0, oval);
-      } else if (i % 6 === 0) {
-        b.box(4 * s, (y - 2) / 2, z - 1, 1.4, y + 1, 1.4, 0x7992a4);
-      }
+      b.box(s * 4.77, y + .016, z - 1, .15, .024, length, 0xfff8e4, pitch);
+      b.box(s * 5.17, y + .04, z - 1, .32, .32, length + .02, i % 5 ? 0xc2ced3 : trim, pitch);
     }
   }
-  if (index === 1 || index === 3) {
-    b.box(0, -2.2, (far - 26) / 2, 39, .6, -26 - far, 0x249fc4);
-    for (let i = 0; i < 48; i++) {
-      b.box((i % 2 ? 1 : -1) * (7 + i * 7 % 11), -1.87, -28 - i * 13 % 103, 2.9, .07, .44, 0x66c9dc);
-    }
-    for (const s of [-1, 1]) {
-      if (index === 1) {
-        for (const z of [-110, -86]) {
-          b.box(s * 5.7, 12, z, 1.25, 26, 1.8, 0xe54d3a);
-          for (const d of [-1, 1]) for (let i = 1; i < 5; i++) {
-            b.box(s * 5.62, 16.5, z + d * 1.6 * i, .15, .18, Math.hypot(14, i * 3.2), 0xfff6dc, -d * Math.atan2(14, i * 3.2));
-          }
-        }
-      } else {
-        b.box(s * 8, 4, -128, 5.5, 8.2, 21, 0xeff0df);
-        b.box(s * 8, 6.4, -128, 5.6, 1.5, 21.1, 0xd15143);
-        b.box(s * 9, 11, -128, 2.6, 6, 15, 0xfffaf2);
-        b.box(s * 9, 12, -128, 2.7, 1.2, 15.2, 0x24567a);
-      }
+  // Flush start marking, readable from above without an overhead gantry.
+  const line = course.start + 3;
+  for (let i = 0; i < 18; i++) {
+    for (const row of [-1, 1]) {
+      const z = line + row * .25;
+      const pitch = Math.atan(elevation(course, z + .5) - elevation(course, z - .5));
+      b.box((i - 8.5) * .5, elevation(course, z) + .04, z, .5, .016, .5,
+        (i % 2) === (row > 0 ? 1 : 0) ? 0xfff6db : 0x293344, pitch);
     }
   }
-  if (index === 2) b.box(0, 21, -133, 27, 3, 18, 0x947975);
-  if (index === 0) {
-    const street = b.mesh();
-    // Soft shade on the street below the western row of shops and trees.
-    // Board-space coordinates keep the projected shadows fixed in AR.
-    street.material.onBeforeCompile = shader => {
-      shader.vertexShader = 'varying vec3 streetPos;\n' + shader.vertexShader.replace(
-        '#include <begin_vertex>', '#include <begin_vertex>\n streetPos = position;');
-      shader.fragmentShader = 'varying vec3 streetPos;\n' + shader.fragmentShader.replace(
-        '#include <color_fragment>', `
-        #include <color_fragment>
-        float block = mod(streetPos.z + 2. - streetPos.x * .39, 8.) - 4.;
-        float tree = length(vec2((streetPos.x + 3.6) * .89, block));
-        float shadow = max(1. - smoothstep(1.7, 2.6, tree),
-          1. - smoothstep(-4.9, -3.9, streetPos.x + .58 * sin(streetPos.z * .74)));
-        shadow *= smoothstep(25., 28., streetPos.z) * (1. - smoothstep(5.4, 6.7, abs(streetPos.x)));
-        diffuseColor.rgb *= mix(vec3(1.), vec3(.46, .53, .69), shadow);
-        `);
-    };
-    return street;
-  }
-  // Start gantry, backlit chevrons and signal lamps.
-  const start = course.start + 11, height = elevation(course, start);
-  for (const s of [-1, 1]) {
-    b.box(5.4 * s, height + 3, start, .45, 6, .5, 0x203b54);
-    for (let i = 0; i < 3; i++) {
-      b.box(s * (2.3 + i * .76), height + 5.6, start - .44, .46, .46, .1, 0x55f6a0);
-    }
-  }
-  b.box(0, height + 5.6, start, 11.4, 1.25, .8, 0x213049);
-  for (let i = -4; i <= 4; i++) b.box(i * .4, height + 5.6 + (i % 2 ? .2 : -.2), start - .43, .4, .4, .09, 0xfff8dc);
   return b.mesh();
 }
 

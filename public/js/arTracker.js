@@ -13,6 +13,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { PlinthThree } from '../lib/plinth/three/index.js';
 import { MarkerAnchor, createJsQrDetector } from '../lib/plinth/marker/marker-anchor.js';
+import { quatConj, quatFromYaw, quatMul, quatRotate } from '../lib/plinth/core/math.js';
 import { HitTestType } from '../lib/plinth/core/engine.js';
 
 const MARKER_PAYLOAD = 'TABLETOP-AR-ANCHOR-V1';
@@ -90,6 +91,7 @@ export class ARTracker {
       }),
       size: MARKER_SIZE_M,
       match: MARKER_PAYLOAD,
+      trackSurface: true,
       every: 2,
       scanLongSide: 960,
     });
@@ -233,6 +235,13 @@ export class ARTracker {
     if (this.anchor && this.anchorSource === 'tap') this.engine.removeAnchor(this.anchor);
     // Face the board's +Z side (its "front") toward the player.
     this.anchor = this.engine.createAnchor(hit.position, hit.rotation, { source: 'tap' });
+    // At a near-vertical tap the camera-to-hit heading is unstable. Record
+    // screen right in the detected plane once, never as the viewer moves.
+    const right = quatRotate(this.engine.frameState.pose.q, [1, 0, 0]);
+    if (Math.hypot(right[0], right[2]) > .1) {
+      const heading = quatFromYaw(Math.atan2(-right[2], right[0]));
+      this.anchor.surfaceAlignment = { rotation: quatMul(quatConj(hit.rotation), heading) };
+    }
     this.anchorSource = 'tap';
     this._emitStatus({ message: 'Board placed — tap elsewhere to move it' });
   }
@@ -314,7 +323,7 @@ export class ARTracker {
    * null if there is no board yet. Recomputed from the live camera pose, so
    * it follows the player as they walk around the table.
    */
-  getBoardViewBasis() {
+  getBoardViewBasis(root = this.boardRoot) {
     const cam = this.mode === 'preview' ? this.previewCamera : this.camera;
     if (this.mode !== 'preview' && !this.anchor) return null;
     const v = this._basisTmp || (this._basisTmp = {
@@ -323,10 +332,10 @@ export class ARTracker {
       fwd: new THREE.Vector3(),
       up: new THREE.Vector3(),
     });
-    this.boardRoot.updateWorldMatrix(true, false);
+    root.updateWorldMatrix(true, false);
     cam.updateWorldMatrix(true, false);
     cam.getWorldQuaternion(v.camQ);
-    this.boardRoot.getWorldQuaternion(v.boardQ);
+    root.getWorldQuaternion(v.boardQ);
     // Camera direction in board space: q_board^-1 * q_cam.
     v.camQ.premultiply(v.boardQ.invert());
     v.fwd.set(0, 0, -1).applyQuaternion(v.camQ);
