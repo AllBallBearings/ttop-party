@@ -83,6 +83,9 @@ const els = {
   difficultyGroup: document.getElementById('difficultyGroup'),
   hostControls: document.getElementById('hostControls'),
   guestNotice: document.getElementById('guestNotice'),
+  tableStatus: document.getElementById('tableStatus'),
+  tableHint: document.getElementById('tableHint'),
+  newTableBtn: document.getElementById('newTableBtn'),
   startGameBtn: document.getElementById('startGameBtn'),
   addBotBtn: document.getElementById('addBotBtn'),
   clearBotsBtn: document.getElementById('clearBotsBtn'),
@@ -124,18 +127,21 @@ const savedBotDifficulty = (() => {
 })();
 
 let ws = null;
+let reconnectTimer;
+let replaced = false;
 let soloMode = false;
 let selfPlayerId = null;
 let roomKey = '';
 let hostId = null;
 let humanPlayers = [];
-let hostMeta = {
+const initialMeta = () => ({
   selectedGameId: 'stickman-showdown',
   botDifficulty: savedBotDifficulty,
   inGame: false,
   bots: [],
   wins: {},
-};
+});
+let hostMeta = initialMeta();
 
 let clientGame = null;
 let currentGameId = null;
@@ -375,7 +381,7 @@ function handleReturnedLobby() {
   syncPlayUi();
 }
 
-const hostController = new HostController({
+const makeHost = () => new HostController({
   sendRelay,
   initialBotDifficulty: savedBotDifficulty,
   onLocalGameStarted: (msg) => handleGameStarted(msg),
@@ -386,6 +392,8 @@ const hostController = new HostController({
     renderLobby();
   },
 });
+
+let hostController = makeHost();
 
 const surfaceScan = new URLSearchParams(location.search).get('crashout') === 'surface';
 const arTracker = new ARTracker({
@@ -556,6 +564,9 @@ function renderLobby() {
   if (soloMode) {
     els.roleBadge.textContent = 'SOLO / OFFLINE HOST';
     els.roleBadge.classList.add('is-host');
+  } else if (replaced) {
+    els.roleBadge.textContent = 'SESSION MOVED';
+    els.roleBadge.classList.remove('is-host');
   } else if (!ws || ws.readyState !== WebSocket.OPEN) {
     els.roleBadge.textContent = resolveRelayWebSocketUrl()
       ? 'Connecting to Relay...'
@@ -563,21 +574,36 @@ function renderLobby() {
     els.roleBadge.classList.remove('is-host');
   } else {
     els.roleBadge.textContent = host
-      ? 'YOU ARE HOST (1st on Wi-Fi)'
+      ? 'YOU ARE HOST'
       : `HOST: ${hostPlayer ? hostPlayer.name : 'Connecting...'}`;
     els.roleBadge.classList.toggle('is-host', host);
   }
 
-  const showRelayBanner = !isLocalNodeHost() && (!resolveRelayWebSocketUrl() || soloMode);
+  const relayUrl = resolveRelayWebSocketUrl();
+  const showRelayBanner = !isLocalNodeHost() && !relayUrl;
   els.relayBanner.classList.toggle('hidden', !showRelayBanner);
 
   els.hostControls.classList.toggle('hidden', !host);
-  els.guestNotice.classList.toggle('hidden', host);
+  const online = Boolean(ws?.readyState === WebSocket.OPEN && selfPlayerId);
+  els.joinQrBtn.disabled = !online;
+  els.guestNotice.classList.toggle('hidden', host && !soloMode);
+  els.soloModeBtn.classList.toggle('hidden', soloMode);
+  els.newTableBtn.classList.toggle('hidden', !relayUrl);
+  els.tableStatus.textContent = soloMode ? 'Playing solo on this phone'
+    : replaced ? 'This session is open in another tab.'
+    : !relayUrl ? 'Connect a relay or play solo.'
+    : !ws ? 'Connection lost. Retrying…'
+    : !online ? 'Connecting to the table…'
+    : hostPlayer && !hostPlayer.connected ? 'Waiting for the host to reconnect…'
+    : hostMeta.inGame ? 'You’re a guest in this game.'
+    : 'Waiting for the host to choose a game…';
+  els.tableHint.textContent = soloMode ? 'Host a table to invite friends by QR.'
+    : 'Start fresh on this phone. Other players stay at their table.';
   if (els.setupBotRow) els.setupBotRow.classList.toggle('hidden', !host);
   els.closeLobbyBtn.classList.toggle('hidden', !hostMeta.inGame);
 
   if (els.gamesPlayerChip) {
-    const count = Math.max(1, combined.length);
+    const count = Math.max(1, combined.filter(p => p.connected).length);
     els.gamesPlayerChip.textContent = `👥 ${count} ${count === 1 ? 'Player' : 'Players'}`;
   }
 
@@ -750,7 +776,7 @@ function buildJoinUrl() {
   url.search = '';
   if (roomKey) url.searchParams.set('room', roomKey);
   const savedRelay = getSavedRelayUrl();
-  if (!isLocalNodeHost() && savedRelay) {
+  if ((!isLocalNodeHost() || new URLSearchParams(location.search).has('relay')) && savedRelay) {
     url.searchParams.set('relay', savedRelay);
   }
   return url.toString();
@@ -765,12 +791,51 @@ function renderInviteQr() {
   els.joinUrlText.textContent = joinUrl;
 }
 
-function enterSoloMode(addBot = true) {
-  soloMode = true;
-  if (ws) {
-    ws.close();
-    ws = null;
+function disconnectRelay() {
+  clearTimeout(reconnectTimer);
+  const old = ws;
+  ws = null; // Ignore late messages and close events from a previous table.
+  if (old && old.readyState < WebSocket.CLOSING) old.close();
+  hostController.deactivate();
+  hostId = selfPlayerId = null;
+}
+
+function startFresh(solo) {
+  if ((clientGame || hostMeta.inGame) && !window.confirm(
+    soloMode ? 'End your solo game and host a new table?'
+      : 'Leave this game? The other players will stay at their table.'
+  )) return;
+
+  const url = new URL(location.href);
+  url.searchParams.delete('crashout');
+  url.searchParams.delete('room');
+  url.searchParams.delete('solo');
+  if (solo) url.searchParams.set('solo', '1');
+  else {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    url.searchParams.set('room', Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''));
   }
+  // Keep the camera and pinned anchor alive. Reloads and invites will use
+  // this table, never the old auto-discovered room.
+  history.replaceState(null, '', url);
+  disconnectRelay();
+  sessionStorage.removeItem(TOKEN_KEY);
+  replaced = false;
+  roomKey = '';
+  humanPlayers = [];
+  hostMeta = initialMeta();
+  hostController = makeHost();
+  document.body.classList.remove('surface-scan');
+  rollerPreviewGameId = hostMeta.selectedGameId;
+  pendingInput = { x: 0, y: 0, jump: false, shoot: false };
+  handleReturnedLobby();
+  if (solo) enterSoloMode();
+  else connectRelay();
+}
+
+function enterSoloMode() {
+  disconnectRelay();
+  soloMode = true;
   selfPlayerId = 'solo-p1';
   hostId = selfPlayerId;
   const savedName = localStorage.getItem(NAME_KEY) || 'Red';
@@ -783,13 +848,11 @@ function enterSoloMode(addBot = true) {
     isBot: false,
   }];
   hostController.activate(humanPlayers);
-  if (addBot && hostController.bots.length === 0) {
-    hostController.addBot();
-  }
   renderLobby();
 }
 
 function connectRelay() {
+  disconnectRelay();
   const baseWsUrl = resolveRelayWebSocketUrl();
   if (!baseWsUrl) {
     renderLobby();
@@ -802,25 +865,35 @@ function connectRelay() {
   const explicitRoom = pageParams.get('room');
   if (explicitRoom) wsUrl.searchParams.set('room', explicitRoom);
 
-  if (ws) {
-    try { ws.close(); } catch {}
+  let socket;
+  try {
+    socket = new WebSocket(wsUrl.toString());
+  } catch {
+    // For example, a mobile browser may reject an insecure saved relay.
+    renderLobby();
+    els.tableStatus.textContent = 'Cannot connect to this relay. You can still play solo.';
+    els.relayBanner.classList.remove('hidden');
+    return;
   }
+  ws = socket;
+  renderLobby();
 
-  ws = new WebSocket(wsUrl.toString());
-
-  ws.addEventListener('open', () => {
+  socket.addEventListener('open', () => {
+    if (socket !== ws) return;
     const savedToken = sessionStorage.getItem(TOKEN_KEY) || '';
     const savedName = localStorage.getItem(NAME_KEY) || '';
     if (savedName) els.nameInput.value = savedName;
 
     ws.send(JSON.stringify({
       type: 'hello',
+      heartbeat: true,
       token: savedToken,
       name: savedName,
     }));
   });
 
-  ws.addEventListener('message', (event) => {
+  socket.addEventListener('message', (event) => {
+    if (socket !== ws) return;
     let msg;
     try {
       msg = JSON.parse(event.data);
@@ -829,13 +902,21 @@ function connectRelay() {
     }
 
     switch (msg.type) {
+      case 'ping':
+        sendRelay({ type: 'pong' });
+        break;
+
       case 'welcome':
         selfPlayerId = msg.playerId;
         roomKey = msg.roomKey || '';
         hostId = msg.hostId;
         sessionStorage.setItem(TOKEN_KEY, msg.token);
         if (isSelfHost()) {
-          hostController.activate(humanPlayers);
+          // The host engine is local and was stopped on disconnect. Clear
+          // stale match data even on relays without host cleanup support.
+          if (clientGame) handleReturnedLobby();
+          sendRelay({ type: 'relay_broadcast', payload: { type: 'returned_lobby' } });
+          hostController.activate([]);
         } else {
           hostController.deactivate();
         }
@@ -856,14 +937,17 @@ function connectRelay() {
         break;
 
       case 'you_are_host':
+        if (msg.hostId !== selfPlayerId) break;
         hostId = selfPlayerId;
-        hostController.activate(humanPlayers);
+        hostController.activate(humanPlayers.filter(p => p.connected));
+        hostController.returnToLobby();
         renderLobby();
         break;
 
       case 'host_meta':
         if (!isSelfHost()) {
           hostMeta = msg;
+          if (!msg.inGame && clientGame) handleReturnedLobby();
           renderLobby();
         }
         break;
@@ -883,7 +967,7 @@ function connectRelay() {
         break;
 
       case 'returned_lobby':
-        if (!isSelfHost()) handleReturnedLobby();
+        if (!isSelfHost() && clientGame) handleReturnedLobby();
         break;
 
       default:
@@ -891,15 +975,26 @@ function connectRelay() {
     }
   });
 
-  ws.addEventListener('close', () => {
-    if (soloMode) return;
-    hostController.deactivate();
+  socket.addEventListener('close', event => {
+    if (socket !== ws) return;
+    disconnectRelay();
+    replaced = event.code === 4001;
+    if (clientGame) handleReturnedLobby();
+    humanPlayers = [];
+    hostMeta = initialMeta();
     renderLobby();
-    if (resolveRelayWebSocketUrl()) {
-      setTimeout(connectRelay, 1500);
-    }
+    if (!replaced) reconnectTimer = setTimeout(connectRelay, 1500);
   });
 }
+
+// Explicitly release the socket when a mobile browser navigates away.
+// Switching apps alone is not a leave request.
+window.addEventListener('pagehide', () => {
+  if (!soloMode) disconnectRelay();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && !soloMode && !replaced) connectRelay();
+});
 
 // UI event bindings
 els.saveNameBtn.addEventListener('click', () => {
@@ -927,9 +1022,8 @@ els.saveRelayBtn.addEventListener('click', () => {
   }
 });
 
-els.soloModeBtn.addEventListener('click', () => {
-  enterSoloMode();
-});
+els.soloModeBtn.addEventListener('click', () => startFresh(true));
+els.newTableBtn.addEventListener('click', () => startFresh(false));
 
 // ---- Full screen ----
 // The game goes full screen when a match starts (needs a tap, so it happens on
@@ -1219,8 +1313,11 @@ if (surfaceScan) {
   const link = els.anchorPrompt.querySelector('a');
   link.href = './crashout.html';
   link.textContent = 'Open the Quick Look preview';
-  enterSoloMode(false);
+  enterSoloMode();
   hostController.startGame('crashout', { startPaused: true });
+} else if (new URLSearchParams(location.search).get('solo') === '1') {
+  enterSoloMode();
+  setLobbyStep('games');
 } else {
   connectRelay();
 }

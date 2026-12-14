@@ -153,8 +153,16 @@
         <div class="relay-row">
           <input id="relayInput" type="url" placeholder="wss://tabletop-ar-relay.yourname.workers.dev/ws" />
           <button id="saveRelayBtn" class="secondary-btn small" type="button">Connect</button>
-          <button id="soloModeBtn" class="secondary-btn small" type="button">Play Solo</button>
         </div>
+      </div>
+
+      <div id="guestNotice" class="guest-notice hidden">
+        <strong id="tableStatus" role="status"></strong>
+        <div class="table-actions">
+          <button id="newTableBtn" class="primary-btn" type="button">Host a New Table</button>
+          <button id="soloModeBtn" class="secondary-btn" type="button">Play Solo</button>
+        </div>
+        <span id="tableHint">Both options leave this table and keep your board placement.</span>
       </div>
 
       <!-- STEP 1: Scan QR / Place Board & Gather Players -->
@@ -227,9 +235,6 @@
         <div id="hostControls" class="host-controls hidden">
           <button id="startGameBtn" class="primary-btn full start-match-btn" type="button">Start Match</button>
         </div>
-        <div id="guestNotice" class="guest-notice">
-          Waiting for Host to pick a game and start the match...
-        </div>
       </section>
     </div>
   </div>
@@ -237,7 +242,7 @@
   <!-- Join QR Modal for Friends on Same Wi-Fi -->
   <div id="joinQrModal" class="modal-backdrop hidden">
     <div class="qr-invite-card">
-      <h3>Join on Same Wi-Fi</h3>
+      <h3>Join This Table</h3>
       <p>Scan with another phone's camera to join this tabletop room:</p>
       <div id="joinQrBox" class="join-qr-box"></div>
       <code id="joinUrlText" class="join-url"></code>

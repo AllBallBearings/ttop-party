@@ -48,5 +48,9 @@ export function resolveRelayWebSocketUrl() {
     return `${proto}//${location.host}/ws`;
   }
   const saved = getSavedRelayUrl();
-  return saved ? normalizeRelayUrl(saved) : '';
+  try {
+    return saved ? normalizeRelayUrl(saved) : '';
+  } catch {
+    return ''; // A malformed invite must not prevent local solo play.
+  }
 }

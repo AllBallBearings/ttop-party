@@ -1,12 +1,21 @@
 # Tabletop AR Multiplayer Game Suite
 
 A QR-anchored mobile web AR tabletop multiplayer mini-game suite.
-Designed so the **1st player to open the URL on their Wi-Fi becomes the Host** (running the game engine inside their phone's browser), while connecting over standard HTTPS/WSS (`443`) to **bypass strict hotel/corporate Wi-Fi client isolation**.
+The first player at a table hosts its game engine in their browser. On GitHub Pages, opening the default URL groups players by public IP. Different networks can share an IP, and two phones on one Wi-Fi network can use different addresses. A printed board QR sets the physical position. **Invite QR** sets the multiplayer room.
+
+## If the game wheel is locked
+
+A guest sees the host’s name and a read-only wheel. From **Table & Players** or **Choose Game**, wait for that host, or choose either option below. Both keep the camera and board placement. Leaving an active game requires confirmation.
+
+- **Host a New Table** opens an independent room with a random URL. Choose a game or go to **Table & Players → Invite QR**. People at the previous table stay there. Anyone with the new invite can join.
+- **Play Solo** runs locally without a relay. You can also open [the solo chooser](https://allballbearings.github.io/ttop-party/?solo=1) directly. Choose **Host a New Table** later to invite friends.
+
+The Pages workflow publishes only `public/`. Both recovery options work with the previous relay. The relay lifecycle fixes require a separate Worker update. The updated relay gives disconnected players seven seconds to reconnect, then promotes the longest-connected available guest if the host left. Updated clients also answer liveness probes every 20 seconds. Two consecutive missed replies trigger disconnect handling on the next check. A lost host engine returns the table to the lobby.
 
 ## Architecture
 - **Frontend (`public/`)** — Static HTML/CSS/JS ready for **GitHub Pages** (auto-deployed via `.github/workflows/pages.yml` on push to `main`). Includes vendored Three.js, `jsQR`, and browser QR generator (`public/vendor/`).
 - **Host Game Engine (`public/js/shared/`, `public/js/hostController.js`)** — Runs inside the 1st player's phone browser (`StickmanShowdownEngine`), handling drop-in, gun drops & pickup, camera-relative movement (stick "up" = away from you, wherever you stand), jump dodging, shooting, and win tracking.
-- **Cloud Relay (`cloudflare-worker/`)** — Lightweight Cloudflare Worker + SQLite-backed Durable Object (`TabletopRoom`). Hashes `CF-Connecting-IP` so everyone on the same Wi-Fi automatically lands in the same room (and supports `?room=...` via Invite QR for friends on 5G). Zero game compute on the server; promotes the next player automatically if the Host leaves.
+- **Cloud Relay (`cloudflare-worker/`)** — Lightweight Cloudflare Worker + SQLite-backed Durable Object (`TabletopRoom`). Uses a hash of `CF-Connecting-IP` for default discovery. An explicit `?room=...` from Invite QR takes priority. The Worker and local server share the room logic in `cloudflare-worker/src/relayRoom.cjs`.
 - **Local Dev/LAN Server (`server/`)** — Runs the exact same relay protocol locally over HTTPS/WSS (`npm start`) for offline testing on your own machine or LAN.
 
 - **Games** — *Stickman Showdown* (arena shooter) and *Pixel Hoops 1-on-1* (`public/js/shared/pixelHoopsEngine.js` + `public/js/games/pixelHoopsClient.js`): original half-court streetball in a chunky voxel/pixel-art style. First to 11 (2s and 3s), loser of each point checks the ball, winner stays on and extra players wait on the bench. Offense: stick to dribble, **JUKE** for a burst, hold **SHOOT** to rise and release at the top of the jump (drive in close to dunk). Defense: **BLOCK** and **STEAL**. Bots fill in for missing players.
@@ -57,8 +66,8 @@ Then push this repo to GitHub (`main` branch) and enable **Settings → Pages �
 
 ### 3. Play on Any Wi-Fi
 1. Print `./anchor.html` and place the QR anchor flat on the table.
-2. First player opens your GitHub Pages URL on their phone → automatically becomes **Host**.
-3. Friends on the same Wi-Fi open the same URL (or scan **Invite QR** if on 5G/hotspot) → drop in and fight!
+2. Open the GitHub Pages URL. If another table appears, tap **Host a New Table**.
+3. Have friends scan **Invite QR** to join your table.
 
 ---
 
