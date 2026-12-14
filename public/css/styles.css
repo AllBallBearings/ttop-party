@@ -1309,7 +1309,16 @@ body.panda-ramen-active .player-hud-bar {
   flex: 1;
 }
 
+.table-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 8px 0;
+}
+.table-actions button { min-height: 44px; padding: 8px 12px; }
+.guest-notice strong { color: #e0f2fe; font-size: 14px; }
 .guest-notice {
+  margin-bottom: 14px;
   padding: 10px 12px;
   border-radius: 10px;
   background: rgba(30, 41, 59, 0.6);

@@ -133,31 +133,7 @@ function attachWebSocket(server) {
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, '')
       .slice(0, 32);
-    const activeRoom = room.getRoom(explicitRoom || 'local-wifi');
-    let playerId = null;
-
-    ws.on('message', (raw) => {
-      let msg;
-      try {
-        msg = JSON.parse(raw.toString());
-      } catch {
-        return;
-      }
-
-      if (msg.type === 'hello') {
-        playerId = activeRoom.connectClient(ws, msg);
-        return;
-      }
-
-      if (!playerId) return;
-      activeRoom.handleMessage(playerId, msg);
-    });
-
-    ws.on('close', () => {
-      if (playerId) {
-        activeRoom.disconnectClient(playerId);
-      }
-    });
+    room.getRoom(explicitRoom || 'local-wifi').attach(ws);
   });
 
   return wss;
