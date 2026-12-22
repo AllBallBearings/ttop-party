@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { ImuSource } from '../../public/lib/plinth/core/imu.js';
+import { PlinthEngine } from '../../public/lib/plinth/core/engine.js';
 import * as M from '../../public/lib/plinth/core/math.js';
 import { Intrinsics, coverUvTransform } from '../../public/lib/plinth/core/camera-model.js';
 import { captureIntrinsics, detectIosModel, referenceFocal } from '../../public/lib/plinth/core/device-calibration.js';
@@ -320,3 +322,89 @@ test('MarkerAnchor emits markerseen and recovers from RELOCALIZING on valid QR',
   assert.equal(resets, 1);
 });
 
+
+test('iPad readings produce the same table normal in an upright rear image across screen changes', () => {
+  const original = globalThis.window;
+  try {
+    const imu = new ImuSource({ ios: true });
+    const camera = imu.source = {};
+    const screen = { orientation: {} };
+    globalThis.window = { screen, innerWidth: 400, innerHeight: 800 }; // narrow split view
+    // An eye above and behind the target. Physical tilt is about tablet X
+    // in portrait and tablet Y in landscape, independent of compass heading.
+    const expected = lookAtQuat([0, .6, .45], [0, 0, 0]);
+    const tilt = Math.atan2(.45, .6) * 180 / Math.PI;
+    let timeStamp = performance.now();
+    for (const [roll, legacy, modern] of [
+      [0, 0, 0], [90, 90, 0], [-90, -90, 90], [0, 0, 270], [-90, 0, 0], [90, undefined, 270],
+    ]) {
+      window.orientation = legacy;
+      screen.orientation.angle = modern;
+      camera.width = roll ? 960 : 720;
+      camera.height = roll ? 720 : 960;
+      imu._onOrientation({ alpha: (360 + roll) % 360, beta: roll ? 0 : tilt,
+        gamma: -Math.sign(roll) * tilt, timeStamp: timeStamp += 16 });
+      for (const time of [timeStamp - 10, timeStamp, timeStamp + 20]) {
+        const q = imu.orientationAt(time);
+        assert.ok(M.quatAngle(expected, q) < 1e-6);
+        const right = M.quatRotate(q, [1, 0, 0]);
+        close(right[0], 1, 1e-6);
+      }
+    }
+    // No gravity cue when flat. The previously resolved direction holds.
+    imu._onOrientation({ alpha: 90, beta: 0, gamma: 0, timeStamp: timeStamp + 16 });
+    close(M.quatRotate(imu.latest().q, [1, 0, 0])[0], 1, 1e-6);
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+});
+
+test('rotation drops stale GPU and worker frames without losing anchors or using their slots', () => {
+  const e = new PlinthEngine({ processingLongSide: 320 });
+  e.state = 'running';
+  const posted = [], released = [];
+  e.worker = { post: msg => posted.push(msg) };
+  e.gpu = {
+    configure() {}, releaseSlot(i) { released.push(i); }, acquireSlot: () => 0, upload() {}, process() {},
+    pending: [{ tag: 1 }], poll() { return this.pending.splice(0); },
+  };
+  e.source = { poll: () => ({ id: 3, width: 640, height: 480, time: 100 }) };
+  e.capW = 480;
+  e.capH = 640;
+  e.captureAngle = 0;
+  const oldPose = { q: lookAtQuat([0, .45, .4], [0, 0, 0], .55), t: [0, .45, .4] };
+  const upright = lookAtQuat(oldPose.t, [0, 0, 0]);
+  e.imu = { available: true, screenAngle: 90, orientationAt: () => upright };
+  e.lastResult = { pose: oldPose, imuQ: oldPose.q };
+  e.frames.set(1, { slot: 0 });
+  e.frames.set(2, { slot: 1 });
+  e.inFlight = 2;
+  e.results.push({ id: 2, pose: oldPose, status: 'NORMAL' });
+  const anchor = e.createAnchor([0, 0, 0]);
+  e.planes = [{ y: .3 }];
+  e.update();
+  assert.deepEqual(released, [0, 1]);
+  assert.deepEqual(posted.map(m => m.type), ['init']);
+  assert.ok(M.quatAngle(posted[0].continuePose.q, upright) < 1e-6);
+  assert.equal(e.anchors.get(anchor.id), anchor);
+  assert.equal(e.inFlight, 1);
+  assert.deepEqual([...e.frames.keys()], [3]);
+  assert.equal(e.display, null);
+  assert.deepEqual(e.planes, []);
+  assert.deepEqual(e.hitTest(.5, .5), []);
+});
+
+test('late gravity levels an estimated tap without changing its pixel, height or anchor', () => {
+  const e = new PlinthEngine();
+  const camera = { t: [0, .45, 0], q: lookAtQuat([0, .45, 0], [0, 0, -.48]) };
+  const tap = e.createAnchor([.05, 0, -.41], undefined, { source: 'tap' });
+  const K = Intrinsics.fromFocal(1024, 768, 810);
+  const pixel = projectPoint(camera, K, tap.position);
+  const sensor = lookAtQuat([0, .45, 0], [0, 0, -.23]);
+  const pose = e._levelAtTap(camera, sensor, tap);
+  assert.ok(M.quatAngle(pose.q, sensor) < 1e-6);
+  close(pose.t[1], .45, 1e-6);
+  assert.deepEqual(tap.position, [.05, 0, -.41]);
+  projectPoint(pose, K, tap.position).slice(0, 2).forEach((v, i) => close(v, pixel[i], 1e-6));
+});

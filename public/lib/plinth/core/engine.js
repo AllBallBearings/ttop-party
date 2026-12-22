@@ -14,7 +14,7 @@
 // onUpdate / onRender callbacks. The three.js adapter is such a module.
 
 import {
-  quatMul, quatConj, quatNormalize, quatRotate, quatAngle, quatFromYaw, add3, sub3, scale3, dot3,
+  quatMul, quatConj, quatNormalize, quatRotate, quatAngle, quatFromYaw, quatFromTo, add3, sub3, scale3, dot3,
   normalize3,
 } from './math.js';
 import { detectDevice, referenceFocal, captureIntrinsics } from './device-calibration.js';
@@ -182,7 +182,8 @@ export class PlinthEngine {
     }
     if (this.opts.imu) {
       if (!this.imu) this.imu = this.opts.imu instanceof ImuSource ? this.opts.imu : new ImuSource();
-      this.imu.start();
+      this.imu.ios = this.device.platform === 'ios';
+      this.imu.start(this.source);
     }
     this.gpu = new GpuFrameProcessor(this.gl);
     this._resetGl();
@@ -292,7 +293,23 @@ export class PlinthEngine {
 
   // ------------------------------------------------------------ configuration
 
-  _configureForCapture(capW, capH) {
+  // If the first gravity reading arrives after a visual-only tap, the
+  // assumed pitch may be wrong. Level the camera once, keeping its ray to
+  // the tapped point and the estimated camera height. Never move the anchor.
+  _levelAtTap(pose, imuQ, tap) {
+    const up = [0, 1, 0];
+    const gravityUp = quatRotate(pose.q, quatRotate(quatConj(imuQ), up));
+    const correction = quatFromTo(gravityUp, up);
+    const ray = quatRotate(correction, sub3(tap.position, pose.t));
+    const height = pose.t[1] - tap.position[1];
+    if (height <= 0 || ray[1] >= -.05 * height) return pose;
+    return {
+      q: quatNormalize(quatMul(correction, pose.q)),
+      t: add3(tap.position, scale3(ray, height / ray[1])),
+    };
+  }
+
+  _configureForCapture(capW, capH, time, lateTap) {
     const long = this.opts.processingLongSide;
     let pw;
     let ph;
@@ -304,7 +321,34 @@ export class PlinthEngine {
       pw = Math.round((long * capW) / capH);
     }
     pw -= pw % 4;
-    const first = !this.capW;
+    let continuePose = null;
+    if (this.capW) {
+      // Retain anchors in world space. Only the image basis and the map
+      // built from it change. Carry the last physical heading through a
+      // roll, including a 180-degree turn with identical video dimensions.
+      const previous = this.lastResult;
+      continuePose = previous?.pose;
+      if (continuePose && lateTap) {
+        continuePose = this._levelAtTap(continuePose, this.imu.orientationAt(time), lateTap);
+      } else if (continuePose && previous.imuQ && this.imu?.available) {
+        const current = this.imu.orientationAt(time + this.timeOffset.offset);
+        const delta = quatMul(quatConj(previous.imuQ), current);
+        continuePose = { q: quatNormalize(quatMul(continuePose.q, delta)), t: continuePose.t };
+      }
+      // Old GPU readbacks and worker replies may still arrive. Removing
+      // their IDs keeps them out of the new tracker and its slot count.
+      for (const meta of this.frames.values()) this.gpu.releaseSlot(meta.slot);
+      this.frames.clear();
+      this.inFlight = 0;
+      this.display = this.frameState = null;
+      this.poseHistory.clear();
+      this.points = new Float32Array(0);
+      this.planes = [];
+      this.trackingStatus = 'LIMITED';
+      this.trackingReason = 'INITIALIZING';
+      this.timeOffset = new TimeOffsetEstimator();
+      this._callModules('onCaptureChange', { engine: this });
+    }
     this.capW = capW;
     this.capH = capH;
     this.captureK = this.opts.intrinsics
@@ -312,7 +356,6 @@ export class PlinthEngine {
       : captureIntrinsics(capW, capH, this.focal480);
     this.processingK = this.captureK.cropAndScale(pw, ph);
     this.gpu.configure(pw, ph);
-    const continuePose = !first && this.lastResult?.pose ? this.lastResult.pose : null;
     this._post({
       type: 'init',
       intrinsics: { ...this.processingK },
@@ -344,7 +387,18 @@ export class PlinthEngine {
     // 1. Capture.
     const frame = this.source.poll();
     if (frame) {
-      if (frame.width !== this.capW || frame.height !== this.capH) this._configureForCapture(frame.width, frame.height);
+      const angle = this.imu?.screenAngle ?? null;
+      const rotated = this.captureAngle != null && angle !== this.captureAngle;
+      // Motion permission can arrive after a visual-only start. Rebuild
+      // the estimated ground from gravity before accepting a table tap.
+      const lateMotion = this.captureAngle === null && angle !== null;
+      const onlyAnchor = lateMotion && this.anchors.size === 1 ? this.anchors.values().next().value : null;
+      const lateTap = onlyAnchor?.source === 'tap' ? onlyAnchor : null;
+      if (frame.width !== this.capW || frame.height !== this.capH || rotated ||
+          (lateMotion && (!this.anchors.size || lateTap))) {
+        this._configureForCapture(frame.width, frame.height, frame.time, lateTap);
+      }
+      this.captureAngle = angle;
       const exclude = new Set(this.display ? [this.display.slot] : []);
       const slot = this.inFlight < this.opts.maxInFlight ? this.gpu.acquireSlot(exclude) : -1;
       if (slot >= 0) {
@@ -352,7 +406,7 @@ export class PlinthEngine {
         this.gpu.process(slot, frame.id);
         gpuTouched = true;
         this.inFlight++;
-        this.frames.set(frame.id, { slot, time: frame.time, imuQ: frame.imuQ || null, version: this.worldVersion });
+        this.frames.set(frame.id, { slot, time: frame.time, imuQ: frame.imuQ || null, angle, version: this.worldVersion });
         this._callModules('onCameraFrame', { engine: this, frame, slot });
         this.emit('cameraframe', frame);
       }
@@ -363,6 +417,12 @@ export class PlinthEngine {
       for (const rb of this.gpu.poll(this.bufferPool)) {
         const meta = this.frames.get(rb.tag);
         if (!meta) continue;
+        if (meta.angle !== (this.imu?.screenAngle ?? null)) {
+          this.frames.delete(rb.tag);
+          this.gpu.releaseSlot(meta.slot);
+          this.inFlight--;
+          continue;
+        }
         let imuQ = meta.imuQ;
         if (!imuQ && this.imu && this.imu.available) imuQ = this.imu.orientationAt(meta.time + this.timeOffset.offset);
         meta.imuQ = imuQ;
@@ -385,9 +445,9 @@ export class PlinthEngine {
     let newest = null;
     while (this.results.length) {
       const r = this.results.shift();
-      this.inFlight = Math.max(0, this.inFlight - 1);
       const meta = this.frames.get(r.id);
       if (!meta) continue;
+      this.inFlight = Math.max(0, this.inFlight - 1);
       if (r.pose) r.pose = this._toCurrentWorld(r.pose, meta.version);
       if (r.points && meta.version !== this.worldVersion) r.points = this._pointsToCurrentWorld(r.points, meta.version);
       this._onResult(r, meta);
@@ -420,8 +480,8 @@ export class PlinthEngine {
 
   _onResult(r, meta) {
     meta.done = true;
-    const prev = this.lastResult;
-    this.lastResult = { ...r, time: meta.time };
+    const prev = this.display ? this.lastResult : null;
+    this.lastResult = { ...r, time: meta.time, imuQ: meta.imuQ };
     if (r.pose) {
       this.poseHistory.set(r.id, { q: r.pose.q, t: r.pose.t, time: meta.time, status: r.status });
       if (this.poseHistory.size > 90) this.poseHistory.delete(this.poseHistory.keys().next().value);

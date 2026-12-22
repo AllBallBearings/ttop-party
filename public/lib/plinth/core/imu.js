@@ -17,12 +17,32 @@ const DEG = Math.PI / 180;
 // Camera looks out of the back of the device (three.js DeviceOrientationControls).
 const Q_CAMERA = [-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)];
 
-function screenAngleDeg() {
+// DeviceOrientation axes stay in the device's natural frame. On iOS,
+// window.orientation is portrait-relative even when Screen Orientation
+// reports the opposite landscape sign or a transient 0 during fullscreen.
+// Never infer the sensor axes from the CSS viewport (iPad split view).
+function screenAngleDeg(ios, source, previous, event) {
   if (typeof window === 'undefined') return 0;
-  if (window.screen?.orientation && typeof window.screen.orientation.angle === 'number') {
-    return window.screen.orientation.angle;
-  }
-  return typeof window.orientation === 'number' ? window.orientation : 0;
+  const legacy = window.orientation;
+  const modern = window.screen?.orientation?.angle;
+  const reported = ios && Number.isFinite(legacy) ? legacy
+    : Number.isFinite(modern) ? modern : legacy || 0;
+  const angle = (reported + 360) % 360;
+  if (!ios || !source?.width || !source.height || source.width === source.height) return angle;
+
+  // Some iPad windows start with a stale portrait reading. Only resolve
+  // ambiguous readings when both decoded image shape and gravity agree.
+  // When looking straight down gravity cannot disambiguate left vs right.
+  const landscape = source.width > source.height;
+  const matches = a => a != null && (a % 180 !== 0) === landscape;
+  if (Number.isFinite(legacy) && matches(angle)) return angle;
+  const b = event.beta * DEG;
+  const upX = -Math.cos(b) * Math.sin(event.gamma * DEG);
+  const upY = Math.sin(b);
+  if (landscape && Math.abs(upX) > Math.max(.2, 2 * Math.abs(upY))) return upX > 0 ? 90 : 270;
+  if (!landscape && Math.abs(upY) > Math.max(.2, 2 * Math.abs(upX))) return upY > 0 ? 0 : 180;
+  if (matches(previous)) return previous;
+  return Number.isFinite(modern) && matches(modern) ? (modern + 360) % 360 : angle;
 }
 
 /**
@@ -56,7 +76,9 @@ function eventTime(e) {
 }
 
 export class ImuSource {
-  constructor({ historySize = 240 } = {}) {
+  constructor({ historySize = 240, ios = false } = {}) {
+    this.ios = ios;
+    this.screenAngle = null;
     this.historySize = historySize;
     this.history = []; // {t (ms), q}
     this.gyroRate = 0; // rad/s, smoothed magnitude
@@ -93,7 +115,8 @@ export class ImuSource {
     return this.permissionGranted;
   }
 
-  start() {
+  start(source = null) {
+    this.source = source;
     if (this.running) return;
     this.running = true;
     // Listen right away: browsers that expose requestPermission() but do not
@@ -104,6 +127,10 @@ export class ImuSource {
 
   stop() {
     this.running = false;
+    this.source = null;
+    this.history.length = 0;
+    this.hasOrientation = false;
+    this.screenAngle = null;
     if (typeof window === 'undefined') return;
     window.removeEventListener('deviceorientation', this._onOrientation, true);
     window.removeEventListener('devicemotion', this._onMotion, true);
@@ -130,7 +157,14 @@ export class ImuSource {
   _onOrientation(e) {
     if (e.alpha == null || e.beta == null || e.gamma == null) return;
     this.permissionGranted = true;
-    this.pushSample(eventTime(e), deviceOrientationToQuat(e.alpha, e.beta, e.gamma, screenAngleDeg()));
+    const angle = screenAngleDeg(this.ios, this.source, this.screenAngle, e);
+    if (angle !== this.screenAngle) {
+      // A change of image axes isn't angular velocity. Interpolation and
+      // prediction must never straddle a screen rotation.
+      this.history.length = 0;
+      this.screenAngle = angle;
+    }
+    this.pushSample(eventTime(e), deviceOrientationToQuat(e.alpha, e.beta, e.gamma, angle));
   }
 
   _onMotion(e) {
