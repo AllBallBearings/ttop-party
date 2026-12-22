@@ -99,7 +99,7 @@ function androidModelFromUa(ua) {
 export async function detectDevice() {
   if (typeof navigator === 'undefined') return { platform: 'unknown', model: '' };
   const ua = navigator.userAgent || '';
-  const isIos = /iPhone|iPod/.test(ua) ||
+  const isIos = /iPhone|iPad|iPod/.test(ua) ||
     (/Macintosh/.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1);
   if (isIos) return { platform: 'ios', model: /iPad|Macintosh/.test(ua) ? 'iPad' : detectIosModel() };
   if (/Android/.test(ua)) {

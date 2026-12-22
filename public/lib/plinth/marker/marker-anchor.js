@@ -291,19 +291,24 @@ export class MarkerAnchor {
     engine.on('result', this._onResult);
   }
 
+  // Discard detections from the previous pixel axes, retaining the anchor.
+  onCaptureChange() {
+    this.session = (this.session || 0) + 1;
+    this.busy = false;
+    this.pending.clear();
+    this.scaleVotes = [];
+    this.lastMeasurement = null;
+  }
+
   /** Engine stopped: the next start is a new world, so start over. */
   onStop() {
-    this.session = (this.session || 0) + 1; // drop detections still in flight
+    this.onCaptureChange();
     this.anchor = null;
     this.state = 'searching';
     this.lastSeen = 0;
-    this.busy = false;
     this.busySince = 0;
     this.lastRecoveryAt = -Infinity;
-    this.pending.clear();
-    this.scaleVotes = [];
     this.calibrated = !this.o.autoScale;
-    this.lastMeasurement = null;
   }
 
   onDetach({ engine }) {
