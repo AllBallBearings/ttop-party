@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { BOARD_UNIT_M } from '../arTracker.js';
 import { MODEL_SCALE } from '../shared/crashoutScene.js';
+import { CrashoutAudio } from './crashoutAudio.js';
 import { sound } from '../audio.js';
 import { cars, courses, elevation } from '../shared/crashoutCourses.js';
 import { Batch, makeBoard, damageCity, makeBackdrop, makeSky, carMesh } from './crashoutArt.js';
@@ -80,6 +81,7 @@ export class CrashoutClient {
     this.fx = new CrashoutFx(this.root);
     this.shade = contactShadow();
     this.clock = 0;
+    this.audio = new CrashoutAudio(sound);
   }
 
   getHudPlayers() { return null; }
@@ -132,17 +134,7 @@ export class CrashoutClient {
       this.previous = next && (!s.replay || s.replay.playing) ? prev : null;
       this.blend = 0;
     }
-    // Never trigger one-shot audio on a seek, rewind, replay exit or a
-    // repeated network snapshot. Late guests start with the current view.
-    if (prev && !s.replay && !prev.replay && prev.turn === s.turn && s.frame > prev.frame) {
-      const last = prev.events.at(-1)?.[0] ?? 0;
-      const fresh = s.events.filter(e => e[0] > last);
-      if (fresh.some(e => e[5] > 0)) sound.playExplosion(.85);
-      else if (fresh.length) sound.playCrush();
-      if (s.stage === 'driving' && prev.stage !== 'driving') sound.playNotes([[220], [330], [440]], { gain: .05 });
-      if (s.targetDown && !prev.targetDown) sound.playNotes([[523], [784]], { gain: .06 });
-      if (s.phase === 'round_over') sound.playWin();
-    }
+    this.audio.apply(s, prev);
     if (prev?.frame !== s.frame || prev?.turn !== s.turn || prev?.course !== s.course) {
       damageCity(this.board, s.buildings);
       this.fx.update(s, this.course, this.board.userData.lots);
@@ -227,6 +219,7 @@ export class CrashoutClient {
   }
 
   dispose() {
+    this.audio.dispose();
     this.hud.dispose();
     this.shade.dispose();
     this.fx.dispose();
