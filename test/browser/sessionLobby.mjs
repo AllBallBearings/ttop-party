@@ -75,9 +75,11 @@ try {
   await host.selectOption(select('presentation'), 'realistic');
   await host.selectOption(select('bigHeads'), 'true');
   await host.selectOption(select('teamA'), 'spectres');
+  await host.selectOption('[data-lineup="lineupA"][data-slot="0"]', '5');
   await guest.waitForFunction(() => document.querySelector('[data-basketball-option=teamSize]').value === '5'
     && document.querySelector('[data-basketball-option=teamA]').value === 'spectres'
-    && document.querySelector('[data-basketball-option=bigHeads]').value === 'true');
+    && document.querySelector('[data-basketball-option=bigHeads]').value === 'true'
+    && document.querySelector('[data-lineup=lineupA][data-slot="0"]').value === '5');
   assert.equal(await guest.inputValue(select('rules')), 'simulation');
   assert.equal(await guest.inputValue(select('presentation')), 'realistic');
   if (process.env.LOBBY_SHOTS) {
@@ -91,6 +93,7 @@ try {
   await host.waitForSelector('#shootBtn:visible');
   await guest.waitForSelector('#shootBtn:visible');
   await wait(() => snapshot?.players?.some(p => p.name === 'Guest Tester'));
+  assert.equal(snapshot.players.find(p => p.team === 0 && p.index === 0).characterIndex, 5);
   const seated = () => snapshot?.players?.find(p => p.name === 'Guest Tester');
   const old = { ...seated() };
   await guest.keyboard.down('ArrowRight');

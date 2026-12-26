@@ -598,6 +598,55 @@ function ensureGameRoller() {
   return gameRoller;
 }
 
+function renderBasketballLineups(options, editable) {
+  const mount = document.getElementById('basketballLineups');
+  const key = [options.teamA, options.teamB, options.teamSize].join(':');
+  const teams = [TEAMS.find(t => t.id === options.teamA), TEAMS.find(t => t.id === options.teamB)];
+  if (mount.dataset.key !== key) {
+    mount.dataset.key = key;
+    mount.replaceChildren();
+    teams.forEach((team, side) => {
+      const fieldset = document.createElement('fieldset');
+      fieldset.className = 'lineup-team';
+      fieldset.style.setProperty('--team-color', team.color);
+      const legend = document.createElement('legend');
+      legend.textContent = (side ? 'Away · ' : 'Home · ') + team.city + ' ' + team.name;
+      fieldset.append(legend);
+      for (let i=0; i<options.teamSize; i++) {
+        const label = document.createElement('label');
+        label.textContent = 'Starter ' + (i+1);
+        const select = document.createElement('select');
+        select.dataset.lineup = side ? 'lineupB' : 'lineupA';
+        select.dataset.slot = String(i);
+        select.setAttribute('aria-label', (side ? 'Away' : 'Home') + ' starter ' + (i+1));
+        for (const [index, player] of team.players.entries()) {
+          select.add(new Option(player.name + ' · ' + player.role, index));
+        }
+        label.append(select);
+        const summary = document.createElement('small');
+        summary.className = 'player-attribute';
+        label.append(summary);
+        fieldset.append(label);
+      }
+      mount.append(fieldset);
+    });
+  }
+  for (const select of mount.querySelectorAll('[data-lineup]')) {
+    const side = select.dataset.lineup === 'lineupB' ? 1 : 0;
+    const slot = Number(select.dataset.slot);
+    const lineup = options[select.dataset.lineup];
+    select.value = String(lineup[slot]);
+    select.disabled = !editable;
+    for(const opt of select.options) {
+      const index = Number(opt.value);
+      opt.disabled = index !== lineup[slot] && lineup.includes(index);
+    }
+    const p = teams[side].players[lineup[slot]];
+    select.parentElement.querySelector('.player-attribute').textContent =
+      p.signature + ' · SHO ' + Math.round(p.shoot*100) + ' · FIN ' + Math.round(p.finish*100) + ' · DEF ' + Math.round(p.defense*100);
+  }
+}
+
 function renderLobby() {
   const host = isSelfHost();
   const combined = getCombinedPlayers();
@@ -680,10 +729,18 @@ function renderLobby() {
   document.getElementById('selectedGameDescription').textContent = viewedGame?.tagline || '';
   document.getElementById('selectedGameControls').textContent = viewedGame?.controlsHint || 'Match settings apply to the whole table.';
   document.getElementById('gameSelectionHint').textContent = host ? 'Choose a game and configure the match before launching.' : 'Your host is setting up the match. You can scan the anchor while you wait.';
-  document.getElementById('botCountLabel').textContent = `${(hostMeta.bots || []).length} added · ${combined.filter(p=>p.connected && !p.isBot).length} human players`;
+  const isBasketball = viewedGame?.id === 'tabletop-basketball';
+  const humanCount = combined.filter(p=>p.connected && !p.isBot).length;
   const bbSettings = document.getElementById('basketballSettings');
   bbSettings.classList.toggle('hidden', viewedGame?.id !== 'tabletop-basketball');
   const basketballOptions = normalizeBasketballOptions(hostMeta.basketballOptions);
+  const courtSlots = basketballOptions.teamSize * 2;
+  const aiSlots = Math.max(0, courtSlots-humanCount);
+  document.getElementById('botCountLabel').textContent = isBasketball
+    ? `${Math.min(courtSlots,humanCount)} human spots · ${aiSlots} AI spots (auto-fill)`
+    : `${(hostMeta.bots || []).length} added · ${humanCount} human players`;
+  els.addBotBtn.parentElement.classList.toggle('hidden', isBasketball);
+  if (isBasketball) renderBasketballLineups(basketballOptions, host && !hostMeta.inGame);
   for (const input of bbSettings.querySelectorAll('[data-basketball-option]')) {
     input.value = String(basketballOptions[input.dataset.basketballOption]);
     input.disabled = !host || hostMeta.inGame;
@@ -1227,6 +1284,15 @@ for (const selector of basketballPanel.querySelectorAll('[data-basketball-option
 }
 basketballPanel.addEventListener('change', event => {
   if (!isSelfHost()) return;
+  const lineupKey = event.target.dataset.lineup;
+  if (lineupKey) {
+    const options = normalizeBasketballOptions(hostMeta.basketballOptions);
+    const slot = Number(event.target.dataset.slot);
+    const choices = [...options[lineupKey]];
+    choices[slot] = Number(event.target.value);
+    hostController.setBasketballOptions({ [lineupKey]: choices });
+    return;
+  }
   const field = event.target.dataset.basketballOption;
   if (!field) return;
   const val = event.target.value;
