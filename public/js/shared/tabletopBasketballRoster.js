@@ -19,5 +19,7 @@ export function normalizeBasketballOptions(o={}){
  const teamA=TEAMS.some(t=>t.id===o.teamA)?o.teamA:TEAMS[0].id;
  const teamB=TEAMS.some(t=>t.id===o.teamB&&t.id!==teamA)?o.teamB:TEAMS.find(t=>t.id!==teamA).id;
  const bounded=(v,d,min,max)=>Number.isFinite(Number(v))&&v!==null&&v!==''?Math.round(Math.max(min,Math.min(max,Number(v)))):d;
- return {teamSize:Number(o.teamSize)===5?5:2,rules:o.rules==='simulation'?'simulation':'arcade',presentation:o.presentation==='realistic'?'realistic':'arcade',bigHeads:o.bigHeads===true,teamA,teamB,duration:bounded(o.duration,180,30,600),scoreLimit:bounded(o.scoreLimit,21,5,99)};
+ const teamSize=Number(o.teamSize)===5?5:2;
+ const lineup=(v,team)=>{const max=getTeam(team).players.length,out=[];for(const i of Array.isArray(v)?v:[]){const n=Number(i);if(Number.isInteger(n)&&n>=0&&n<max&&!out.includes(n))out.push(n);}for(let i=0;i<max&&out.length<teamSize;i++)if(!out.includes(i))out.push(i);return out.slice(0,teamSize);};
+ return {teamSize,lineupA:lineup(o.lineupA,teamA),lineupB:lineup(o.lineupB,teamB),rules:o.rules==='simulation'?'simulation':'arcade',presentation:o.presentation==='realistic'?'realistic':'arcade',bigHeads:o.bigHeads===true,teamA,teamB,duration:bounded(o.duration,180,30,600),scoreLimit:bounded(o.scoreLimit,21,5,99)};
 }
