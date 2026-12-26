@@ -1,5 +1,5 @@
 # TTOP Party — Tabletop 3D Basketball & Lobby Modernization
-Status: planning checkpoint · working title **Rim Rivals** (not final) · branch `feature/tabletop-basketball` · 2026-12-26
+Status: playable development checkpoint (in progress) · working title **Rim Rivals** (not final) · branch `feature/tabletop-basketball` · 2026-12-26
 
 ## Purpose and decisions
 Create a NEW game alongside Pixel Hoops 1-on-1, not a reskin or replacement. Recreate the couch-competitive delight of 1990s basketball games: short, exciting possessions, instant readable controls, arcade dunks, turbo, rivalries, spectacular finishes and an optional more faithful full-court simulation. The court and players are fully 3D on a shared physical tabletop/coffee table. Nostalgia and satisfying competition come first; parody is a layer of personality, not a gag-only game.
@@ -45,8 +45,8 @@ Proposed new modules: `public/js/shared/tabletopBasketballEngine.js`, `tabletopB
 
 ## Milestones — check off only when verified and committed
 - [x] M0: Capture user decisions, inspect repo integration points, create dedicated branch and commit this plan.
-- [ ] M1: Establish baseline from main, run current tests, document failing baseline if any, record branch/base SHA. No unrelated changes.
-- [ ] M2: Add pure engine with deterministic 2v2/5v5 roster construction, movement, ball ownership, pass/shoot/rebound, inbound, scoring and clock. Unit tests for both sizes, match lifecycle, validation and seeded bot finishes. Commit.
+- [x] M1: Establish baseline from main, run current tests, document failing baseline if any, record branch/base SHA. No unrelated changes.
+- [x] M2: Add pure engine with deterministic 2v2/5v5 roster construction, movement, ball ownership, pass/shoot/rebound, inbound, scoring and clock. Unit tests for both sizes, match lifecycle, validation and seeded bot finishes. Commit.
 - [ ] M3: Add playable 2v2 3D vertical slice with distinct catalog entry, shared controls, host/guest lifecycle, solo bots, full court and HUD, actual AR/3D preview. Add browser smoke test and regression tests; commit.
 - [ ] M4: Add team selection/config, five-on-five lineups and intelligent off-ball AI, scoring and substitutions, shared settings; test all team-size combinations and mixed humans/bots. Commit.
 - [ ] M5: Add distinct rulesets, turbo, skill moves, timed shots, defense, heat/rules/stamina, transition and possession pacing. Test arcade and sim independently; commit.
@@ -68,3 +68,7 @@ Proposed new modules: `public/js/shared/tabletopBasketballEngine.js`, `tabletopB
 For every milestone: read this file, inspect `git status` and `git log -5 --oneline`, run targeted tests then relevant regression tests; mark only completed checkboxes in the **same commit** (or immediately following documentation commit), add a dated log line with commit SHA/PR, tests/result, remaining limitations, and next exact file/action. If an agent must stop mid-milestone, leave the box unchecked and note uncommitted work/known failures. Never treat a placeholder, mock or simulation as tested gameplay or physical headset/phone validation. Prefer reversible changes, no unrelated reformatting. Collaborator handoff must be sufficient without conversation history.
 
 - 2026-12-26 / M0 — User decisions captured and relevant files inspected. Created feature branch. Plan only; no implementation, tests or deployment claimed. **Next:** M1 baseline and M2 authoritative engine vertical slice. Open questions: final display title, roster names/graphic review, default match durations and exact camera framing can be chosen provisionally and tuned; no input needed to start.
+
+- 2026-12-26 / M1 — Base `7d52de48343c09c119a48d66b79f7441e4e896c0`; baseline `npm test` passed 6 relay / 37 games / 24 AR tests. Cloud environment required a writable npm cache (`npm ci --cache /tmp/ttop-npm-cache`).
+- 2026-12-26 / M2 — Initial pure engine and fictional roster on feature branch (`d40f9b72`, `5410092`, `10c9ebc`); deterministic 2v2/5v5 × rules bot matches, ownership/controls, independent presentation, roster and host authority checks pass. Full court 3D renderer and integration exist; higher-fidelity simulation and asset work remain.
+- 2026-12-26 / M7 partial — `d73802d76eaf68f4f52af7e1a48d129223228cae`: session-first responsive lobby, accessible game cards, name/invite flow, host-only settings incl. basketball team/rule/style/heads, placement statuses and delayed camera start. Real Chromium two-context 3D test `test/browser/sessionLobby.mjs` passed; `test/browser/hostRecovery.mjs` passed synthetic QR, independent table invite, solo and guest host promotion. Actual two-phone anchor tracking remains unverified. More regression testing pending.
