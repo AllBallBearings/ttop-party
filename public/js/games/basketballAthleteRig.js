@@ -22,7 +22,7 @@ function loadAsset(){
    return {geometry:g,mat:doc.materials[p.material]};
   });
   template={doc,skin,inverses,primitives};return template;
- }).catch(error=>{console.warn('Rim Rivals athlete fallback:',error);return null;});
+ }).catch(error=>{console.warn('Trademarked Basketball League Live Jam Dos Mil Veintisiete athlete fallback:',error);return null;});
  return modelPromise;
 }
 export function prepareAthlete(){return loadAsset();}

@@ -45,7 +45,7 @@ try {
   });
   assert.deepEqual(before, { source: 'marker', locked: true, mode: 'ar' });
   await page.click('#nextToGamesBtn');
-  await page.click('.game-card-option[aria-label="Rim Rivals"]');
+  await page.click('.game-card-option[aria-label="Trademarked Basketball League Live Jam Dos Mil Veintisiete"]');
   await page.click('#startGameBtn');
   await page.waitForSelector('body.tabletop-basketball-active #touchOverlay:visible');
   const after = await page.evaluate(() => {
@@ -59,7 +59,7 @@ try {
   assert.equal(after.visible, true);
   assert.ok(after.children > 0);
   assert.deepEqual(errors, []);
-  console.log('PASS: synthetic printed QR anchors and launches Rim Rivals without moving shared board');
+  console.log('PASS: synthetic printed QR anchors and launches Trademarked Basketball League Live Jam Dos Mil Veintisiete without moving shared board');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

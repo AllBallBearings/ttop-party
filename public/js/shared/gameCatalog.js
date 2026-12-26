@@ -28,7 +28,7 @@ export const GAME_CATALOG = [
   },
   {
     id: 'tabletop-basketball',
-    name: 'Rim Rivals',
+    name: 'Trademarked Basketball League Live Jam Dos Mil Veintisiete',
     tagline: 'Fully 3D basketball: 2v2 or 5v5, arcade or simulation, fictional stars and turbo dunks.',
     minPlayers: 1,
     maxPlayers: 8,

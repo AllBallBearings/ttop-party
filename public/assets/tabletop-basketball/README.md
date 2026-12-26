@@ -1,4 +1,4 @@
-# Rim Rivals realistic athlete asset
+# Trademarked Basketball League Live Jam Dos Mil Veintisiete realistic athlete asset
 Only the **fully clothed derivative** `athlete.glb` is bundled. The raw source body, original morph data, weights and unclothed helper files are not distributed in this project.
 
 ## Source and license
@@ -8,7 +8,7 @@ The anatomical base, the three averaged adult male morphs, the male athletic mus
 - https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md — CC0 1.0 Universal (copy in CC0.txt).
 - `3dobjs/base.obj` explicitly identifies its 2020 CC0 release. `rigs/standard/weights.game_engine.json` explicitly says CC0. Stock rig: `rigs/standard/rig.game_engine.json`; morphs under `targets/macrodetails`.
 
-The original athletic jersey/shorts overlays, material assignments, team numbers, hair geometry and runtime poses were produced for Rim Rivals and do not depict real players or use official NBA branding. The original source materials retain their CC0 dedication; project-created modifications follow the repository's license.
+The original athletic jersey/shorts overlays, material assignments, team numbers, hair geometry and runtime poses were produced for Trademarked Basketball League Live Jam Dos Mil Veintisiete and do not depict real players or use official NBA branding. The original source materials retain their CC0 dedication; project-created modifications follow the repository's license.
 
 The Blender 4.3.2 export retains the stock 53-bone skin and four normalized weight influences per vertex; geometry was decimated to ~17.7K triangles. The binary SHA-256 is `737d9a1aa9cb5f6a90837be1615c3e33b3f3dcde19aa78433689626902b60f55`. It is approximately 543 KiB. Original colors are material slots; the browser applies fictional team/skin colors and jersey numbers. Foot/shoe modeling, clothing deformation, detailed hair variants, facial variety and authored animation clips remain improvement tasks.
 

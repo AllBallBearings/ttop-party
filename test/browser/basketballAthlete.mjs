@@ -15,7 +15,7 @@ try {
    if(blocked)await page.route('**/athlete.glb',route=>route.abort());
    await page.goto(url);await page.waitForSelector('#roleBadge:text("SOLO")');
    if(await page.locator('#nextToGamesBtn').isVisible())await page.click('#nextToGamesBtn');
-   await page.click('.game-card-option[aria-label="Rim Rivals"]');
+   await page.click('.game-card-option[aria-label="Trademarked Basketball League Live Jam Dos Mil Veintisiete"]');
    await page.selectOption('[data-basketball-option="teamSize"]',String(teamSize));
    await page.selectOption('[data-basketball-option="presentation"]',presentation);
    await page.selectOption('[data-basketball-option="bigHeads"]','false');

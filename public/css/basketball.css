@@ -1,4 +1,4 @@
-/* A real scoreboard for Rim Rivals, rather than shared health bars. */
+/* A real scoreboard for Trademarked Basketball League Live Jam Dos Mil Veintisiete, rather than shared health bars. */
 .basketball-scoreboard { display:none; }
 body.tabletop-basketball-active:not(.play-ui-hidden) .basketball-scoreboard {
   position:fixed; z-index:10; top:max(10px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);

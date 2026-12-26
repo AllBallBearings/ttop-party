@@ -66,7 +66,7 @@ try {
   await guest.click('#nextToGamesBtn');
   assert.equal(await guest.isDisabled('#startGameBtn'), true);
   assert.equal(await guest.locator('.game-card-option:not(:disabled)').count(), 0);
-  await host.click('.game-card-option[aria-label="Rim Rivals"]');
+  await host.click('.game-card-option[aria-label="Trademarked Basketball League Live Jam Dos Mil Veintisiete"]');
   await guest.waitForSelector('#basketballSettings:visible');
   const select = key => '[data-basketball-option="' + key + '"]';
   assert.equal(await guest.isDisabled(select('teamSize')), true);
