@@ -99,3 +99,21 @@ test('crowd reactions add persistent pressure rather than fading under speech',(
  assert.ok(levels.at(-1)>1.25);
  mix.dispose();
 });
+
+test('arena distinguishes ordinary score, dunk, defense and miss reaction banks',()=>{
+ const mix=new BasketballAudio(),cues=[];
+ mix._court=()=>{};mix._comment=()=>{};mix._crowd=key=>cues.push(key);
+ const s=state(1,'score',1);
+ for(const extra of [{type:'score',points:2},{type:'score',points:2,dunk:true},{type:'block'},{type:'miss'}])mix._event({...s.event,...extra},s,{mode:'shot'});
+ assert.deepEqual(cues,['cheer','dunk_crowd','defense_crowd','gasp']);
+ mix.dispose();
+});
+
+test('arena pressure blends independent distant seating beds and quiets during stoppages',()=>{
+ const mix=new BasketballAudio();mix.ctx={currentTime:0};const g=()=>({gain:{value:0}});
+ mix.bedGain=g();mix.energyGain=g();
+ mix._bed(1);assert.equal(mix.bedGain.gain.value,mix.mix.bed);assert.equal(mix.energyGain.gain.value,0);
+ mix._bed(1.5);assert.ok(mix.bedGain.gain.value<mix.mix.bed);assert.equal(mix.energyGain.gain.value,mix.mix.energy);
+ mix._bed(.14);assert.ok(mix.bedGain.gain.value<.1);assert.equal(mix.energyGain.gain.value,0);
+ mix.dispose();
+});

@@ -291,3 +291,19 @@ Final integrated validation at production branch commit `4ed140e`:
 `basketballSound.mjs` checked actual stereo sampled playback in both modes.
 See PR [#23](https://github.com/AllBallBearings/ttop-party/pull/23) for review;
 no direct main merge or physical-phone benchmark performed by the agent.
+
+
+### Arena bowl follow-up to Jared's listening review
+
+Jared approved the stronger court Foley and general mix, but noted that the
+audience sounded like a large crowded room rather than an arena.
+
+- [x] Preserve the exact accepted stereo court Foley bank. Replace the crowd
+  atmosphere with six diffuse seating sectors from licensed real stadium
+  recordings, independent pressure loop, distinct mode-specific scoring,
+  dunk, missed-shot and defensive reactions, and venue-scale reflections.
+- [x] Document provenance, reference design research, and reproducible offline
+  generation in the [audio README](../public/assets/tabletop-basketball/audio/README.md).
+- [ ] Final subjective comparison with reference video audio and physical
+  phone speakers. Reference webpages and creator/design interviews were
+  researched; video audio was not directly audibly auditioned by the agent.

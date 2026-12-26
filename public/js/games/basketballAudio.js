@@ -3,6 +3,7 @@
 // Arcade and realistic are separate mixes; never change shared game audio.
 import { sound } from '../audio.js';
 import { EFFECTS } from '../../assets/tabletop-basketball/audio/manifest.js';
+import { BOWL_EFFECTS } from '../../assets/tabletop-basketball/audio/bowlManifest.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const finite=x=>Number.isFinite(x)?x:0;
@@ -28,9 +29,9 @@ function decoded(ctx,name){
 // Full-band audio retains a little headroom before the group limiter.
 const MIX = {
  real:{bounce:.67,far:.48,catch:.37,rim:.49,net:.41,step:.105,squeak:.24,
-  whistle:.27,horn:.33,bed:.49,cheer:.68,gasp:.44,voice:.17,wet:.13},
+  whistle:.27,horn:.33,bed:.53,energy:.32,cheer:.68,gasp:.44,voice:.17,wet:.13},
  arcade:{bounce:.73,far:.51,catch:.46,rim:.59,net:.46,step:.105,squeak:.28,
-  whistle:.29,horn:.36,bed:.55,cheer:.77,gasp:.49,voice:.36,wet:.075},
+  whistle:.29,horn:.36,bed:.56,energy:.39,cheer:.77,gasp:.49,voice:.36,wet:.075},
 };
 const bend=(x)=>Math.tanh(x);
 export function getBasketballVolume(){
@@ -46,12 +47,13 @@ export class BasketballAudio {
   this.previousBall=null;this.lastTime=null;this.steps=new Map();this.lastStep=-Infinity;
   this.lastSpecial=-Infinity;this.lastTurbo=-Infinity;this.voiceUntil=0;this.crowdEnergy=0;this.disposed=false;
   this.active=new Set();this.motionContacts=new Set();this.fallback=new Map();this.variants=new Map();this.seed=27181;this.yaw=0;
-  this.live=false;this.loading=false;this.bankState='loading';this.bedState='loading';
+  this.live=false;this.loading=false;this.bankState='loading';this.bedState='loading';this.energyState='loading';this.reactionState='loading';
   // Start local fetch before the first gesture. No external URLs, no playback
   // until the existing user-unlocked AudioContext can decode the buffers.
   if(typeof window!=='undefined'&&typeof fetch==='function'){
    bytes('soundbank.mp3').catch(()=>{});
    bytes(this.arcade?'arena-arcade.mp3':'arena-real.mp3').catch(()=>{});
+   bytes('arena-energy.mp3').catch(()=>{});bytes('arena-reactions.mp3').catch(()=>{});
   }
  }
  random(){this.seed=(this.seed*16807)%2147483647;return this.seed/2147483647;}
@@ -71,7 +73,7 @@ export class BasketballAudio {
   if(this.ctx===sound.ctx){this._target(this.bus.gain,sound.muted?0:getBasketballVolume(),.035);return !sound.muted;}
   if(sound.muted)return false;
   if(this.ctx)this._release();
-  const ctx=this.ctx=sound.ctx;this.bankState='loading';this.bedState='loading';
+  const ctx=this.ctx=sound.ctx;this.bankState='loading';this.bedState='loading';this.energyState='loading';this.reactionState='loading';
   this.bus=ctx.createGain();this.bus.gain.value=getBasketballVolume();
   this.comp=ctx.createDynamicsCompressor();this.comp.threshold.value=-14;this.comp.knee.value=12;this.comp.ratio.value=this.arcade?4.5:3.3;
   this.comp.attack.value=.003;this.comp.release.value=.16;
@@ -81,17 +83,17 @@ export class BasketballAudio {
   // the near-full-scale transients from reaching the destination.
   this.output=ctx.createGain();this.output.gain.value=.87;this.comp.connect(this.output);this.output.connect(ctx.destination);
   // Separate direct court, atmosphere, voice and spatial room sends with a
-  // short stereo impulse. Nothing connects directly to the suite's other FX.
+  // venue-scaled stereo impulse. Nothing connects directly to the suite's other FX.
   this.court=ctx.createGain();this.court.gain.value=1;this.court.connect(this.bus);
   this.crowd=ctx.createGain();this.crowd.gain.value=1;this.crowd.connect(this.bus);
   this.voices=ctx.createGain();this.voices.gain.value=1;this.voices.connect(this.bus);
   if(ctx.createConvolver){
    this.reverb=ctx.createConvolver();this.reverb.normalize=false;
-   const len=Math.floor(ctx.sampleRate*(this.arcade?.52:1.05)),ir=ctx.createBuffer(2,len,ctx.sampleRate);
-   const taps=[[.023,.39],[.047,.30],[.079,.22],[.116,.16]];
+   const len=Math.floor(ctx.sampleRate*(this.arcade?1.05:2.1)),ir=ctx.createBuffer(2,len,ctx.sampleRate);
+   const taps=this.arcade?[[.034,.28],[.064,.20],[.103,.14],[.156,.08]]:[[.053,.26],[.086,.20],[.131,.15],[.193,.12],[.257,.075]];
    for(let c=0;c<2;c++){
     const a=ir.getChannelData(c);
-    for(let i=0;i<len;i++){const t=i/ctx.sampleRate;a[i]=(this.random()*2-1)*Math.exp(-t*(this.arcade?9.8:5.8))*.028*(Math.min(1,t/.035));}
+    for(let i=0;i<len;i++){const t=i/ctx.sampleRate;a[i]=(this.random()*2-1)*Math.exp(-t*(this.arcade?7.2:3.9))*.010*(Math.min(1,t/.045));}
     for(const [t,g] of taps){const i=Math.round((t+c*.006)*ctx.sampleRate);if(i<len)a[i]+=g;}
    }
    this.reverb.buffer=ir;this.wet=ctx.createGain();this.wet.gain.value=this.mix.wet;
@@ -102,19 +104,29 @@ export class BasketballAudio {
     .catch(()=>{if(this.ctx===ctx)this.bankState='fallback';});
    decoded(ctx,this.arcade?'arena-arcade.mp3':'arena-real.mp3').then(b=>{if(this.disposed||this.ctx!==ctx)return;this.bedBuffer=b;this.bedState='ready';if(this.live)this._startBed();})
     .catch(()=>{if(this.ctx===ctx)this.bedState='fallback';});
-  }else{this.bankState='fallback';this.bedState='fallback';}
+   decoded(ctx,'arena-energy.mp3').then(b=>{if(this.disposed||this.ctx!==ctx)return;this.energyBuffer=b;this.energyState='ready';if(this.live)this._startBed();})
+    .catch(()=>{if(this.ctx===ctx)this.energyState='fallback';});
+   decoded(ctx,'arena-reactions.mp3').then(b=>{if(this.disposed||this.ctx!==ctx)return;this.reactionBank=b;this.reactionState='ready';})
+    .catch(()=>{if(this.ctx===ctx)this.reactionState='fallback';});
+  }else{this.bankState='fallback';this.bedState='fallback';this.energyState='fallback';this.reactionState='fallback';}
   return true;
  }
  _startBed(){
-  if(this.bedSource||!this.bedBuffer||this.disposed||!this.live)return;
-  const ctx=this.ctx,src=ctx.createBufferSource(),g=ctx.createGain();
-  this.bedSource=src;this.bedGain=g;src.buffer=this.bedBuffer;src.loop=true;
-  g.gain.value=0;src.connect(g);g.connect(this.crowd);src.start();
-  this._target(g.gain,this.mix.bed,.8);
+  if(this.disposed||!this.live||!this.ctx)return;
+  const ctx=this.ctx;
+  for(const [buffer,source,gain,offset] of [['bedBuffer','bedSource','bedGain',0],['energyBuffer','energySource','energyGain',3.1]]){
+   if(!this[buffer]||this[source])continue;
+   const src=ctx.createBufferSource(),g=ctx.createGain();
+   this[source]=src;this[gain]=g;src.buffer=this[buffer];src.loop=true;
+   g.gain.value=0;src.connect(g);g.connect(this.crowd);src.start(0,offset);
+   if(gain==='bedGain')this._target(g.gain,this.mix.bed,.8);
+  }
  }
  _bed(level){
-  if(!this.bedSource&&this.live)this._startBed();
-  if(this.bedGain)this._target(this.bedGain.gain,this.mix.bed*level,.40);
+  if(this.live)this._startBed();
+  const energy=clamp((level-1)/.42,0,1);
+  if(this.bedGain)this._target(this.bedGain.gain,this.mix.bed*(level<1?level:1-.12*energy),.65);
+  if(this.energyGain)this._target(this.energyGain.gain,this.mix.energy*energy,.65);
  }
  _fallbackBuffer(key){
   // Audio assets unavailable while loading/offline? Generate a short material
@@ -149,9 +161,16 @@ export class BasketballAudio {
  }
  _play(key,{gain=1,x=0,z=0,delay=0,rate=1,group='court',priority=0,reverb=true}={}){
   if(!this.ctx||this.disposed||sound.muted||getBasketballVolume()===0)return 0;
-  const ctx=this.ctx,regions=EFFECTS[key];let b=this.bank,offset=0,duration=0;
-  if(b&&regions?.length){const region=regions[this._next(key,regions.length)];[offset,duration]=region;}
-  else{b=this._fallbackBuffer(key);if(!b)return 0;duration=b.duration||.26;}
+  const ctx=this.ctx;let b=this.bank,offset=0,duration=0;
+  const reaction={cheer:'cheer',dunk_crowd:'dunk',gasp:'gasp',defense_crowd:'defense'}[key];
+  const bowlKey=reaction&&(this.arcade?'arcade_':'real_')+reaction;
+  let regionKey=key;
+  if(group==='crowd'&&this.reactionBank&&BOWL_EFFECTS[bowlKey]){
+   b=this.reactionBank;regionKey=bowlKey;
+  }else if(reaction){regionKey=reaction==='dunk'?'cheer':reaction==='defense'?'gasp':key;}
+  const regions=b===this.reactionBank?BOWL_EFFECTS[regionKey]:EFFECTS[regionKey];
+  if(b&&regions?.length){const region=regions[this._next(regionKey,regions.length)];[offset,duration]=region;}
+  else{b=this._fallbackBuffer(regionKey);if(!b)return 0;duration=b.duration||.26;}
   if(this.active.size>=24){
    // Favor rim, buzzer and voice over a distant incidental footstep.
    const weak=[...this.active].sort((a,b)=>a.priority-b.priority||a.started-b.started)[0];
@@ -178,7 +197,7 @@ export class BasketballAudio {
   }
   const v={src,g,eq,panner,started:t,priority,group};this.active.add(v);
   src.onended=()=>this._clean(v);
-  try{if(this.bank&&b===this.bank)src.start(t,offset,duration);else src.start(t);}
+  try{if(b===this.bank||b===this.reactionBank)src.start(t,offset,duration);else src.start(t);}
   catch{this._clean(v);return 0;}
   // Duration is sample content time, playbackRate scales wall-clock time.
   return duration/Math.max(.1,rate);
@@ -187,8 +206,9 @@ export class BasketballAudio {
  _stop(v){try{v.src.onended=null;v.src.stop();}catch{}this._clean(v);}
  _court(key,level,x,z,opts={}){return this._play(key,{gain:level,x,z,rate:.92+this.random()*.16,...opts});}
  _crowd(key,level,opts={}){
-  if(key==='cheer'){this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.62);if(this.ctx)this.lastCheerAt=this.ctx.currentTime;}
-  else if(key==='gasp')this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.22);
+  if(key==='cheer'||key==='dunk_crowd'){this.crowdEnergy=Math.min(1.2,this.crowdEnergy+(key==='dunk_crowd'?.95:.62));if(this.ctx)this.lastCheerAt=this.ctx.currentTime;}
+  else if(key==='defense_crowd')this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.34);
+  else if(key==='gasp')this.crowdEnergy=Math.max(0,this.crowdEnergy-.16);
   if(this.live)this._bed(1+this.crowdEnergy*.24);
   return this._play(key,{gain:level,group:'crowd',reverb:false,priority:2,rate:.97+this.random()*.06,...opts});
  }
@@ -218,7 +238,7 @@ export class BasketballAudio {
   const t=this.lastTime??0;if(t-this.lastSpecial<.40)return;this.lastSpecial=t;
   if(type==='shatter'){
    this._court('shatter',.67,x,z,{priority:5,rate:.95});
-   if(this.ctx.currentTime-(this.lastCheerAt??-Infinity)>.4)this._crowd('cheer',this.mix.cheer*1.05,{delay:.12});
+   if(this.ctx.currentTime-(this.lastCheerAt??-Infinity)>.4)this._crowd('dunk_crowd',this.mix.cheer*1.05,{delay:.12});
    this._comment(['arc_shatter'],{delay:.27,critical:true});
   }else if(type==='fire'||type==='overdrive')this._court('fire',.43,x,z,{priority:3,rate:1});
  }
@@ -237,7 +257,7 @@ export class BasketballAudio {
      else{this._court('rim',m.rim*1.13,x,z,{priority:4});this._court('bounce',m.bounce*.56,x,z,{priority:3,delay:.035,rate:.77});}
     }
     this._court('net',m.net*(dunk?1.05:1),x,z,{priority:3,delay:dunk?.055:0});
-    this._crowd('cheer',m.cheer*(dunk?1.26:e.points===3?1.12:.86),{delay:.055});
+    this._crowd(dunk?'dunk_crowd':'cheer',m.cheer*(dunk?1.19:e.points===3?1.06:.83),{delay:.055});
     if(this.arcade){
      const hot=Number(shooter?.heat)>=2;
      if(hot&&Number(shooter?.heat)===2){
@@ -270,7 +290,7 @@ export class BasketballAudio {
    case 'block':case 'steal':case 'intercept':
     this._court('catch',m.catch*(e.type==='block'?1.24:1.05),x,z,{priority:3,rate:e.type==='block'?.8:1.02});
     this._court('squeak',m.squeak*.75,x,z,{delay:.02,priority:1});
-    this._crowd('gasp',m.gasp,{delay:.05});
+    this._crowd('defense_crowd',m.gasp,{delay:.05});
     if(this.arcade){this._court('dash',.30,x,z,{priority:3});this._comment(e.type==='block'?['arc_block']:['arc_steal'],{delay:.10});}
     break;
    case 'skill':
@@ -286,7 +306,7 @@ export class BasketballAudio {
     this._crowd('cheer',m.cheer*.8,{delay:.23});break;
    case 'game_over':
     this._court('buzzer',m.horn,0,0,{priority:5,rate:.91});
-    this._crowd('cheer',m.cheer*1.17,{delay:.2});
+    this._crowd('dunk_crowd',m.cheer*1.12,{delay:.2});
     this._comment(this.arcade?['arc_final']:['real_final'],{delay:.55,critical:true});
     break;
    default:break;
@@ -310,7 +330,10 @@ export class BasketballAudio {
   // shot hangs in the air. Tight late games have a higher pressure floor.
   const close=Array.isArray(state.score)&&Math.abs(finite(state.score[0])-finite(state.score[1]))<4;
   const late=(Number.isFinite(state.clock)&&state.clock<20&&close)? .13 : 0;
-  const pressure=playing?(1+this.crowdEnergy*.26+(ball.mode==='shot'?.14:0)+late):.14;
+  const owner=state.players?.find(p=>p.id===ball.owner);
+  const driving=ball.mode==='controlled'&&owner&&Math.hypot(finite(owner.vx),finite(owner.vz))>3&&Math.abs(finite(ball.z))>4?.09:0;
+  const urgent=Number.isFinite(state.shotClock)&&state.shotClock<5&&state.shotClock>0?.08:0;
+  const pressure=playing?(1+this.crowdEnergy*.29+(ball.mode==='shot'?.16:0)+late+driving+urgent):.14;
   this._bed(pressure);
   if(!playing)return;
   let caught=false;
@@ -366,9 +389,9 @@ export class BasketballAudio {
  }
  _release(){
   for(const v of [...this.active])this._stop(v);
-  try{this.bedSource?.stop();this.bedSource?.disconnect();this.bedGain?.disconnect();}catch{}
+  for(const [src,gain] of [[this.bedSource,this.bedGain],[this.energySource,this.energyGain]]){try{src?.stop();src?.disconnect();gain?.disconnect();}catch{}}
   for(const n of [this.court,this.crowd,this.voices,this.reverb,this.wet,this.bus,this.comp,this.output])try{n?.disconnect();}catch{}
-  this.bedSource=null;this.bedGain=null;this.reverb=null;this.wet=null;this.bank=null;this.bedBuffer=null;this.fallback.clear();
+  this.bedSource=null;this.bedGain=null;this.energySource=null;this.energyGain=null;this.energyBuffer=null;this.reactionBank=null;this.reverb=null;this.wet=null;this.bank=null;this.bedBuffer=null;this.fallback.clear();
  }
  dispose(){if(this.disposed)return;this.disposed=true;this.live=false;this.motionContacts.clear();this._release();}
 }

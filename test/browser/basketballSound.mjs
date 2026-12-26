@@ -38,14 +38,14 @@ try {
   // normal in-game keyboard action to exercise the same unlock path.
   await page.keyboard.press('KeyD');
   await page.waitForFunction(()=>{
-   const m=window.__basketballAudioProbe?.mix;return m?.ctx?.state==='running'&&m.bankState==='ready'&&m.bedState==='ready'&&m.bedSource;
+   const m=window.__basketballAudioProbe?.mix;return m?.ctx?.state==='running'&&m.bankState==='ready'&&m.bedState==='ready'&&m.bedSource&&m.energyState==='ready'&&m.energySource&&m.reactionState==='ready';
   },null,{timeout:45000});
   await page.waitForFunction(()=>window.__basketballAudioProbe.keys.some(k=>k.source==='sample'&&['bounce','bounce_far','step','catch','rim','net'].includes(k.key)),null,{timeout:30000});
   const result=await page.evaluate(()=>{
    const p=window.__basketballAudioProbe,m=p.mix;
-   return {duration:m.bank.duration,bankChannels:m.bank.numberOfChannels,bedDuration:m.bedBuffer.duration,bedChannels:m.bedBuffer.numberOfChannels,loop:m.bedSource.loop,arcade:m.arcade,keys:[...new Set(p.keys.filter(k=>k.source==='sample').map(k=>k.key))],active:m.active.size};
+   return {duration:m.bank.duration,bankChannels:m.bank.numberOfChannels,bedDuration:m.bedBuffer.duration,bedChannels:m.bedBuffer.numberOfChannels,loop:m.bedSource.loop,energyDuration:m.energyBuffer.duration,energyLoop:m.energySource.loop,reactionDuration:m.reactionBank.duration,reactionChannels:m.reactionBank.numberOfChannels,arcade:m.arcade,keys:[...new Set(p.keys.filter(k=>k.source==='sample').map(k=>k.key))],active:m.active.size};
   });
-  assert.ok(result.duration>60);assert.equal(result.bankChannels,2);assert.ok(result.bedDuration>13);assert.equal(result.bedChannels,2);assert.ok(result.loop);assert.equal(result.arcade,mode==='arcade');assert.ok(result.active<=24);
+  assert.ok(result.duration>60);assert.equal(result.bankChannels,2);assert.ok(result.bedDuration>18);assert.ok(result.energyDuration>12);assert.ok(result.energyLoop);assert.ok(result.reactionDuration>48);assert.equal(result.reactionChannels,2);assert.equal(result.bedChannels,2);assert.ok(result.loop);assert.equal(result.arcade,mode==='arcade');assert.ok(result.active<=24);
   assert.deepEqual(errors,[]);
   console.log('PASS real app audio',mode,result);
   if(process.env.BASKETBALL_AUDIO_DEMOS){
@@ -56,8 +56,8 @@ try {
     const {BasketballAudio}=await import('/public/js/games/basketballAudio.js');
     const mix=new BasketballAudio({arcade:mode==='arcade'});
     mix._ensure();const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-    for(let i=0;i<100&&mix.bankState!=='ready';i++)await sleep(20);
-    if(mix.bankState!=='ready')throw new Error('fixture bank did not load');
+    for(let i=0;i<100&&[mix.bankState,mix.bedState,mix.energyState,mix.reactionState].some(s=>s!=='ready');i++)await sleep(20);
+    if([mix.bankState,mix.bedState,mix.energyState,mix.reactionState].some(s=>s!=='ready'))throw new Error('fixture banks did not load');
     const dest=mix.ctx.createMediaStreamDestination(),rec=new MediaRecorder(dest.stream,{mimeType:'audio/webm;codecs=opus',audioBitsPerSecond:96000}),chunks=[];
     mix.output.connect(dest);
     rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
@@ -65,10 +65,10 @@ try {
     mix.live=true;mix._startBed();
     const play=(key,gain,x,z,opts={})=>mix._court(key,gain,x,z,opts);
     let id=0;const ev=(type,extra={},z=1)=>{const e={id:++id,type,team:0,...extra};mix._event(e,{event:e,ball:{x:.5,y:2.4,z},players:[]},{mode:'shot'});};
-    await sleep(250);
+    await sleep(650);
     for(let i=0;i<5;i++){play('bounce',mix.mix.bounce,-3+i*.9,0);play('step',mix.mix.step,-3+i*.9,0,{delay:.10});await sleep(245);}
     ev('skill');await sleep(330);ev('pass');await sleep(330);play('catch',mix.mix.catch,2,-1);
-    await sleep(320);ev('shot');await sleep(520);ev('score',{points:3});await sleep(1800);
+    await sleep(320);mix._bed(1.32);ev('shot');await sleep(520);ev('score',{points:3});await sleep(1800);
     ev('dunk');await sleep(450);ev('score',{points:2,dunk:true},7);
     if(mode==='arcade')mix.special('shatter',0,7);
     await sleep(1800);ev('miss');await sleep(530);ev('steal');await sleep(850);ev('game_over');
@@ -79,8 +79,8 @@ try {
    await fs.mkdir(process.env.BASKETBALL_AUDIO_DEMOS,{recursive:true});
    await fs.writeFile(path.join(process.env.BASKETBALL_AUDIO_DEMOS,mode+'-mixer-demo.webm'),Buffer.from(bytes));
   }
-  const disposed=await page.evaluate(()=>{const m=window.__basketballAudioProbe.mix;m.dispose();return {disposed:m.disposed,active:m.active.size,bed:m.bedSource};});
-  assert.equal(disposed.disposed,true);assert.equal(disposed.active,0);assert.equal(disposed.bed,null);
+  const disposed=await page.evaluate(()=>{const m=window.__basketballAudioProbe.mix;m.dispose();return {disposed:m.disposed,active:m.active.size,bed:m.bedSource,energy:m.energySource};});
+  assert.equal(disposed.disposed,true);assert.equal(disposed.active,0);assert.equal(disposed.bed,null);assert.equal(disposed.energy,null);
   await page.close();
  }
 }finally{await browser?.close();server.close();}
