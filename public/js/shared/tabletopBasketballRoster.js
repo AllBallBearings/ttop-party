@@ -10,7 +10,7 @@ const all = [
 ];
 export const TEAMS=[
  {id:'toros',city:'Chicago',name:'Toros',color:'#ad2443',accent:'#f9d8a2',players:players(['Milo Skylark','Dante Flick','Victor Glide','Rex Granite','Benny Tower','Theo Miles'],all)},
- {id:'comets',city:'Houston',name:'Comets',color:'#196dba',accent:'#efcb53',players:players(['Nova Vega','Cole Sparks','Jax Orbit','Leon Jet','Atlas Stone','Reggie Dash'],[all[1],all[0],all[2],all[3],all[4],all[5]])},
+ {id:'quasars',city:'Houston',name:'Quasars',color:'#196dba',accent:'#efcb53',players:players(['Nova Vega','Cole Sparks','Jax Orbit','Leon Jet','Atlas Stone','Reggie Dash'],[all[1],all[0],all[2],all[3],all[4],all[5]])},
  {id:'spectres',city:'Seattle',name:'Spectres',color:'#188860',accent:'#f3b634',players:players(['Perry Flash','Darius Bounce','Marcus Echo','Wes Steel','Bo Zenith','Kai Tempo'],[all[0],all[1],all[2],all[3],all[4],all[5]])},
  {id:'waves',city:'Los Angeles',name:'Waves',color:'#663bc3',accent:'#f4d145',players:players(['Eddie Showtime','Cal Rhythm','Vince Groove','Roy Harbor','Oscar Summit','Sam Moon'],[all[1],all[0],all[2],all[3],all[4],all[5]])}
 ];
