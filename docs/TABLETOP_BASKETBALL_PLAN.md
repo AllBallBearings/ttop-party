@@ -138,3 +138,29 @@ mode fallbacks; `test/browser/basketballAnchor.mjs` and
 `test/browser/sessionLobby.mjs` for AR/room regression. Browser tests run on
 desktop software Chromium and do not establish physical-phone frame rate.
 See `public/assets/tabletop-basketball/README.md` for source/provenance.
+
+### Second visual checkpoint evidence
+
+- PR [#22](https://github.com/AllBallBearings/ttop-party/pull/22), initial
+  combined commit `46bb715` (based on merged first playable `d4a46f3`).
+  [Actual browser screenshots](basketball-review/README.md), not concepts:
+  [realistic 5v5](basketball-review/realistic-5v5.jpg) and
+  [arcade 2v2 with big heads](basketball-review/arcade-2v2.jpg).
+- `npm test`: 6 relay, 55 game, 24 AR = **85 passing**; after the final
+  cosmetic refinements the 55-game suite also passed. All five existing/new
+  games launch, two-context session lobby (including remote input, host control,
+  shared scale and rematch) passes, and synthetic printed QR remains anchored
+  during the basketball launch.
+- `basketballArt.mjs`: realistic 5v5 landscape, arcade 2v2 landscape, realistic
+  2v2 390px portrait; TV camera switches and returns to the original tabletop
+  view in all three. Representative renderer snapshot counts: 5v5 realistic
+  tabletop 164 calls / 368,092 triangles; TV camera 179 / 528,234.
+  Arcade 2v2 tabletop 110 / 241,340; TV camera 124 / 401,480.
+  Realistic 2v2 portrait tabletop 100 / 241,320; TV camera 100 / 397,826.
+  These are software-Chromium counts, not FPS or mobile benchmark claims.
+- The final review images are of a live match frame; the room clocks tick
+  during capture. No user-supplied commercial screenshot was copied or
+  distributed. Asset sources documented and no new paid dependencies.
+- Next: Jared judges art on deployed branch, then dedicated high-quality
+  character mesh/motion and actual mobile performance work. The full AAA
+  visual goal and physical-device milestones remain unchecked.

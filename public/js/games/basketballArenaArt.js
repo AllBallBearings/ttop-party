@@ -128,7 +128,7 @@ export function makeCourtMap({width,depth,hoopZ,three,teams,real}) {
  });
 }
 function courtMaterial(map,reflection,real) {
- return new THREE.MeshPhysicalMaterial({map,color:0xffffff,roughness:real?.40:.32,metalness:0,envMap:reflection,envMapIntensity:real?.58:.42,clearcoat:real?.67:.87,clearcoatRoughness:real?.36:.27});
+ return new THREE.MeshPhysicalMaterial({map,color:0xffffff,roughness:real?.40:.37,metalness:0,envMap:reflection,envMapIntensity:real?.58:.42,clearcoat:real?.67:.61,clearcoatRoughness:real?.36:.34});
 }
 function signMap(text,sub,color,background,emissive=false) {
  return texture(768,144,(c,w,h)=>{
@@ -242,17 +242,17 @@ function buildSeating(parent,w,d,team,theme,real,grandstand=false){
  }
  // Tiered four-sided arena, not a low plastic fence. Bleachers remain below
  // the basket height so players can see the whole tabletop from any side.
- for(const s of grandstand?[-1]:[-1,1]){
-  for(let row=grandstand?3:0;row<(grandstand?9:3);row++){
+ for(const s of [-1,1]){
+  if(!grandstand||s===-1)for(let row=grandstand?3:0;row<(grandstand?8:3);row++){
    const y=.12+row*.29,x=s*(w/2+1.52+row*.43),angle=s===1?-Math.PI/2:Math.PI/2;
    tier.push([x,y-.11,0,.44,.22,d+1.4]);
    for(let z=-d/2+.1;z<d/2-.1;z+=.36){if(Math.abs(z)<.48||Math.abs(z-4.8)<.32||Math.abs(z+4.8)<.32)continue;seatAt(x,y,z,angle);}
    for(const z of [-4.8,0,4.8])metal.push([x,y+.04,z,.45,.035,.52]);
   }
-  if(!grandstand)for(let row=0;row<3;row++){
+  for(let row=grandstand?3:0;row<(grandstand?7:3);row++){
    const y=.13+row*.29,z=s*(d/2+1.53+row*.43),angle=s===1?Math.PI:0;
    tier.push([0,y-.11,z,w+1.6,.22,.44]);
-   for(let x=-w/2+.1;x<w/2;x+=.36){if(Math.abs(x)<1.13||Math.abs(x-4)<.33||Math.abs(x+4)<.33)continue;seatAt(x,y,z,angle);}
+   for(let x=-w/2+.1;x<w/2;x+=.36){if((!grandstand&&Math.abs(x)<1.13)||Math.abs(x-4)<.33||Math.abs(x+4)<.33)continue;seatAt(x,y,z,angle);}
   }
  }
  inst(parent,new THREE.BoxGeometry(1,1,1),mat('#25252c'),tier);
@@ -286,6 +286,11 @@ function buildSeating(parent,w,d,team,theme,real,grandstand=false){
   box(parent,trim,-w/2-5.32,3.45,0,.17,.58,d+2.0);
   const map=signMap(theme.arena,theme.city+'  •  BASKETBALL LEAGUE',theme.trim,theme.dark,true);
   signage(parent,map,d-1,0.51,-w/2-5.22,3.45,0,Math.PI/2);
+  for(const s of [-1,1]){
+   box(parent,wall,0,1.78,s*(d/2+4.55),w+6.6,4.2,.25);
+   box(parent,trim,0,2.94,s*(d/2+4.39),w+6.6,.54,.16);
+   signage(parent,map,w+2.6,.45,0,2.94,s*(d/2+4.28),s>0?Math.PI:0);
+  }
   return;
  }
  // Front rail and LED ribbon separation; seat bowl is dark relative to athletes.

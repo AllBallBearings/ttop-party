@@ -98,10 +98,10 @@ function matFor(mat,character,team,real,away,atlas){
    vec3 shorts=athleteBody;
    float shortMask=smoothstep(.49,.494,rp.y)*(1.-smoothstep(.96,.963,rp.y))*(1.-smoothstep(.29,.32,ax));
    float hem=1.-smoothstep(.003,.018,abs(rp.y-.505));
-   float sidePanel=smoothstep(.158,.199,ax);
-   float seam=smoothstep(.138,.158,ax)*(1.-smoothstep(.169,.180,ax));
-   shorts=mix(shorts,athleteTrim,sidePanel*.58);
-   shorts=mix(shorts,athleteTrim,max(hem,seam)*.93);
+   float sidePanel=smoothstep(.15,.20,ax)*(1.-smoothstep(.019,.040,abs(rp.z-.012)));
+   float seam=smoothstep(.155,.195,ax)*(1.-smoothstep(.008,.017,abs(rp.z-.012)));
+   shorts=mix(shorts,athleteBody*.68,sidePanel);
+   shorts=mix(shorts,athleteTrim,max(hem,seam)*.90);
    float weave=sin(rp.x*920.+rp.z*230.)*sin(rp.y*940.);
    float fold=sin(rp.y*66.+sin(rp.x*28.+rp.z*23.)*2.);
    float clothTex=1.+weave*.055+fold*.032+(athleteHash(floor(rp*1400.))-.5)*.04;
