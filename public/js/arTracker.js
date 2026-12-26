@@ -145,7 +145,38 @@ export class ARTracker {
     dir.shadow.camera.top = 16.5;
     dir.shadow.camera.bottom = -16.5;
     this.boardRoot.add(hemi, dir, dir.target);
-    this.lights = { hemi, dir };
+    const fill = new THREE.DirectionalLight(0xbacfff, 0);
+    fill.position.set(-10, 8, -6);
+    this.boardRoot.add(fill);
+    this.lights = { hemi, dir, fill };
+    this.setGamePresentation(null);
+  }
+
+  // Game-specific lighting preserves the other games and the physical AR pose.
+  setGamePresentation(presentation) {
+    this.gamePresentation = presentation;
+    const {hemi,dir,fill} = this.lights;
+    const basketball = presentation === 'realistic' || presentation === 'arcade';
+    const realistic = presentation === 'realistic';
+    hemi.color.set(basketball ? 0xe1e8f3 : 0xdbeafe);
+    hemi.groundColor.set(basketball ? 0x504038 : 0x334155);
+    dir.color.set(basketball ? 0xfff5e2 : 0xffffff);
+    this.lightPreset = basketball ? {hemi:realistic?.66:.84,key:realistic?2.04:1.88,fill:realistic?.40:.47} : {hemi:1.2,key:1.38,fill:0};
+    dir.position.set(basketball?7:9, basketball?13:19, basketball?4:10);
+    dir.shadow.normalBias = basketball ? .026 : 0;
+    dir.shadow.bias = basketball ? -.0001 : 0;
+    dir.shadow.radius = basketball ? 2.5 : 1;
+    this._applyGameLights(1);
+    if(basketball){
+      this.previewAngle = window.innerWidth > window.innerHeight ? 1.14 : .18;
+      this.previewPitch = .64;
+    }
+  }
+
+  _applyGameLights(scale) {
+    this.lights.hemi.intensity=this.lightPreset.hemi*scale;
+    this.lights.dir.intensity=this.lightPreset.key*scale;
+    this.lights.fill.intensity=this.lightPreset.fill*scale;
   }
 
   setPreviewDist(dist) {
@@ -425,7 +456,8 @@ export class ARTracker {
 
   update(dt, previewView) {
     if (this.mode === 'preview') {
-      this.previewEnv.visible = !previewView;
+      this.previewEnv.visible = !previewView && !this.gamePresentation;
+      this._applyGameLights(1);
       if (previewView) {
         // Optional game camera in board units, never applied to the AR pose.
         this.previewCamera.position.copy(previewView.eye).multiplyScalar(this.boardScale);
@@ -440,7 +472,7 @@ export class ARTracker {
       // Preview renders the board at game-unit scale around the origin.
       this.boardRoot.scale.setScalar(this.boardScale);
       this.renderer.setRenderTarget(null);
-      this.renderer.setClearColor(previewView?.sky ?? 0x0b1220, 1);
+      this.renderer.setClearColor(previewView?.sky ?? (this.gamePresentation ? 0x11121b : 0x0b1220), 1);
       this.renderer.clear();
       const fog = this.scene.fog;
       if (previewView?.fog) {
@@ -464,8 +496,7 @@ export class ARTracker {
       this.markerVisible = false;
       this._emitStatus();
     }
-    this.lights.hemi.intensity = 1.2 * this.ar.lightScale;
-    this.lights.dir.intensity = 1.35 * this.ar.lightScale;
+    this._applyGameLights(this.ar.lightScale);
     this.ar.update(performance.now());
     if (this.surfaceScan && !this.anchor) {
       const hit = this._surfaceHit(window.innerWidth / 2, window.innerHeight / 2);

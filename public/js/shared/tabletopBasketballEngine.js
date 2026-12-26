@@ -72,8 +72,21 @@ export class TabletopBasketballEngine{
    const dx=finite(i.moveX),dz=finite(i.moveZ),len=Math.max(1,Math.hypot(dx,dz)),lerp=1-Math.exp(-dt*(sim?12:18));p.vx+=(dx/len*speed-p.vx)*lerp;p.vz+=(dz/len*speed-p.vz)*lerp;
    const nx=p.x+p.vx*dt,nz=p.z+p.vz*dt;if(owns&&p.controllerId&&(Math.abs(nx)>COURT.width/2-.14||Math.abs(nz)>COURT.depth/2-.14)){this._queueInbound(1-p.team,'out_of_bounds');return;}p.x=clamp(nx,-COURT.width/2+.15,COURT.width/2-.15);p.z=clamp(nz,-COURT.depth/2+.15,COURT.depth/2-.15);if(Math.hypot(p.vx,p.vz)>.2)p.angle=Math.atan2(p.vx,p.vz);
   }
-  // Soft player separation preserves spacing and avoids stacked sprites.
-  for(let i=0;i<this.players.length;i++)for(let j=i+1;j<this.players.length;j++){const a=this.players[i],b=this.players[j],d=dist(a,b);if(d<.55){const dx=d>.001?(a.x-b.x)/d:1,dz=d>.001?(a.z-b.z)/d:0,k=(.55-d)*.5;a.x=clamp(a.x+dx*k,-5.72,5.72);b.x=clamp(b.x-dx*k,-5.72,5.72);a.z=clamp(a.z+dz*k,-9.22,9.22);b.z=clamp(b.z-dz*k,-9.22,9.22);}}
+  // Body-radius spacing: resolve crowded paint in several deterministic
+  // passes, and keep players outside the padded stanchion footprint.
+  // This preserves authoritative engine coordinates across all clients.
+  const constrain=p=>{
+   p.x=clamp(p.x,-5.85,5.85);p.z=clamp(p.z,-9.35,9.35);
+   if(Math.abs(p.x)<.85&&Math.abs(p.z)>8.84)p.z=Math.sign(p.z)*8.84;
+  };
+  const radius=p=>p.character.role==='C'?.43:p.character.role==='F'?.40:.37;
+  for(let pass=0;pass<4;pass++){
+   for(let i=0;i<this.players.length;i++)for(let j=i+1;j<this.players.length;j++){
+    const a=this.players[i],b=this.players[j],d=dist(a,b),space=radius(a)+radius(b);
+    if(d<space){const dx=d>.001?(a.x-b.x)/d:1,dz=d>.001?(a.z-b.z)/d:0,k=(space-d)*.5;a.x+=dx*k;b.x-=dx*k;a.z+=dz*k;b.z-=dz*k;constrain(a);constrain(b);}
+   }
+   for(const p of this.players)constrain(p);
+  }
   const b=this.ball;
   if(b.mode==='controlled'){const p=this.players.find(p=>p.id===b.owner);if(p){b.x=p.x+Math.sin(p.angle)*.36;b.z=p.z+Math.cos(p.angle)*.36;b.y=.23+Math.abs(Math.sin(this.roundTime*13))*.72;}}
   else if(b.mode==='pass'){const to=this.players.find(p=>p.id===b.to);b.arcTime+=dt;const t=clamp(b.arcTime/b.duration,0,1);if(to){b.x=b.from.x+(to.x-b.from.x)*t;b.z=b.from.z+(to.z-b.from.z)*t;b.y=1+Math.sin(t*Math.PI)*(b.alley?2:.55);const defender=this.players.find(q=>q.team!==b.team&&dist(q,b)<.48&&b.y<1.45&&t>.15&&t<.85);if(defender&&this.random()<dt*(this.options.rules==='simulation'?2.1:1.1)){this._give(defender);this._emit('intercept',{team:defender.team});return;}if(t>=1){this._give(to);if(b.alley&&dist(to,hoop(to.team))<2.4){to.cooldown=0;this._shoot(to,.76);}}}}
