@@ -1,3 +1,5 @@
+import { TabletopBasketballEngine } from './shared/tabletopBasketballEngine.js';
+import { normalizeBasketballOptions } from './shared/tabletopBasketballRoster.js';
 import { CrashoutEngine } from './shared/crashoutEngine.js';
 import { StickmanShowdownEngine } from './shared/stickmanShowdownEngine.js';
 import { PixelHoopsEngine, normalizeBotDifficulty } from './shared/pixelHoopsEngine.js';
@@ -38,6 +40,8 @@ export class HostController {
     // Pixel Hoops: winner stays on, everyone else waits in line.
     this.lastWinnerId = null;
     this.hoopsQueue = [];
+    this.basketballOptions = normalizeBasketballOptions();
+    this.participantReadiness = {};
   }
 
   activate(humanPlayers) {
@@ -71,6 +75,7 @@ export class HostController {
     const prevIds = new Set(this.humanPlayers.map((p) => p.id));
     const nextIds = new Set(humanPlayers.map((p) => p.id));
     this.humanPlayers = humanPlayers.map((p) => ({ ...p }));
+    for (const id of Object.keys(this.participantReadiness)) if (!nextIds.has(id)) delete this.participantReadiness[id];
 
     if (this.activeEngine) {
       for (const p of this.humanPlayers) {
@@ -101,6 +106,19 @@ export class HostController {
     if (!def || def.status !== 'playable') return;
     this.selectedGameId = def.id;
     this._broadcastHostMeta();
+  }
+
+  setBasketballOptions(options) {
+    if (this.activeEngine) return;
+    this.basketballOptions = normalizeBasketballOptions({ ...this.basketballOptions, ...options });
+    if (this.active) this._broadcastHostMeta();
+  }
+
+  setParticipantReadiness(playerId, readiness) {
+    if (!this.humanPlayers.some(p => p.id === playerId) || !['pending','scanning','anchored','preview'].includes(readiness)) return;
+    if (this.participantReadiness[playerId] === readiness) return;
+    this.participantReadiness[playerId] = readiness;
+    if (this.active) this._broadcastHostMeta();
   }
 
   setBotDifficulty(level) {
@@ -173,6 +191,8 @@ export class HostController {
     if (def.id === 'crashout') {
       const course = this.activeEngine instanceof CrashoutEngine ? this.activeEngine.course : 0;
       this.activeEngine = new CrashoutEngine(roster, callbacks, course);
+    } else if (def.id === 'tabletop-basketball') {
+      this.activeEngine = new TabletopBasketballEngine(roster, callbacks, Math.random, { ...this.basketballOptions, botDifficulty: this.botDifficulty });
     } else if (def.id === 'pixel-hoops') {
       this.activeEngine = new PixelHoopsEngine(this._hoopsLineup(roster), callbacks, Math.random, { botDifficulty: this.botDifficulty });
     } else if (def.id === 'panda-ramen') {
@@ -264,6 +284,8 @@ export class HostController {
       type: 'host_meta',
       selectedGameId: this.selectedGameId,
       botDifficulty: this.botDifficulty,
+      basketballOptions: this.basketballOptions,
+      participantReadiness: this.participantReadiness,
       inGame: Boolean(this.activeEngine),
       bots: this.bots,
       wins: Object.fromEntries(this.winsById.entries()),
