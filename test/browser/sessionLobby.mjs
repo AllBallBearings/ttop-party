@@ -1,0 +1,93 @@
+// Requires Playwright and Chromium, uses an isolated local relay and real
+// browser contexts. No camera hardware is needed for this 3D/readiness test.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { WebSocketServer } from 'ws';
+import { RoomManager } from '../../server/roomManager.js';
+import { serve } from '../plinth/browser/run-e2e.mjs';
+
+const server = await serve();
+const rooms = new RoomManager();
+const sockets = new WebSocketServer({ server });
+sockets.on('connection', (ws, req) => {
+  const room = new URL(req.url, 'http://localhost').searchParams.get('room');
+  rooms.getRoom(room || 'local-wifi').attach(ws);
+});
+const origin = 'http://127.0.0.1:' + server.address().port;
+const relay = origin.replace('http:', 'ws:') + '/ws';
+const url = origin + '/public/index.html?debug=1&room=hoops-lobby-test&relay=' + encodeURIComponent(relay);
+
+let browser;
+const errors = [];
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
+    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--no-sandbox'] });
+  const open = async (viewport) => {
+    const ctx = await browser.newContext({ viewport });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', msg => {
+      if (msg.text().includes('Shader Error')) errors.push(msg.text());
+    });
+    return page;
+  };
+  const host = await open({ width: 390, height: 844 });
+  const guest = await open({ width: 1100, height: 760 });
+  await host.goto(url);
+  await host.waitForSelector('#roleBadge.is-host');
+  assert.equal(await host.evaluate(() => window.__tabletop.arTracker.cameraStarted), false);
+  await host.fill('#nameInput', 'Host Tester');
+  await host.click('#saveNameBtn');
+  await host.click('#joinQrBtn');
+  const invite = await host.textContent('#joinUrlText');
+  assert.equal(new URL(invite).searchParams.get('room'), 'hoops-lobby-test');
+  await host.click('#closeJoinQrBtn');
+  await guest.goto(invite);
+  await guest.waitForSelector('#roleBadge:text("HOST: Host Tester")');
+  await guest.fill('#nameInput', 'Guest Tester');
+  await guest.click('#saveNameBtn');
+  await host.waitForSelector('.roster-item:has-text("Guest Tester")');
+  await host.click('#setupModeBtn');
+  await guest.click('#setupModeBtn');
+  await host.waitForSelector('.roster-item:has-text("Guest Tester"):has-text("3D VIEW")');
+  await host.click('#nextToGamesBtn');
+  await guest.click('#nextToGamesBtn');
+  assert.equal(await guest.isDisabled('#startGameBtn'), true);
+  assert.equal(await guest.locator('.game-card-option:not(:disabled)').count(), 0);
+  await host.click('.game-card-option[aria-label="Rim Rivals"]');
+  await guest.waitForSelector('#basketballSettings:visible');
+  const select = key => '[data-basketball-option="' + key + '"]';
+  assert.equal(await guest.isDisabled(select('teamSize')), true);
+  await host.selectOption(select('teamSize'), '5');
+  await host.selectOption(select('rules'), 'simulation');
+  await host.selectOption(select('presentation'), 'realistic');
+  await host.selectOption(select('bigHeads'), 'true');
+  await host.selectOption(select('teamA'), 'spectres');
+  await guest.waitForFunction(() => document.querySelector('[data-basketball-option=teamSize]').value === '5'
+    && document.querySelector('[data-basketball-option=teamA]').value === 'spectres'
+    && document.querySelector('[data-basketball-option=bigHeads]').value === 'true');
+  assert.equal(await guest.inputValue(select('rules')), 'simulation');
+  assert.equal(await guest.inputValue(select('presentation')), 'realistic');
+  if (process.env.LOBBY_SHOTS) {
+    await host.locator('.lobby-card').evaluate(el => el.scrollTop = 0);
+    await host.screenshot({ path: process.env.LOBBY_SHOTS + '/game-setup-mobile.png' });
+    await guest.screenshot({ path: process.env.LOBBY_SHOTS + '/game-setup-desktop.png' });
+  }
+  await host.click('#startGameBtn');
+  await host.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden', { state: 'attached' });
+  await guest.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden', { state: 'attached' });
+  await host.waitForSelector('#shootBtn:visible');
+  await guest.waitForSelector('#shootBtn:visible');
+  // Reopen lobby over a running game, check menu and local preview persist.
+  await host.click('#hudMenuBtn');
+  await host.click('#menuBtn');
+  await host.waitForSelector('#lobbyModal:visible');
+  assert.equal(await host.evaluate(() => window.__tabletop.arTracker.mode), 'preview');
+  assert.deepEqual(errors, []);
+  console.log('PASS: names, invite, independent browsers, readiness, host authority, settings sync, 5v5 launch, lobby resume');
+} finally {
+  await browser?.close();
+  for (const client of sockets.clients) client.terminate();
+  sockets.close();
+  await new Promise(resolve => server.close(resolve));
+}

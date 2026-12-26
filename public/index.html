@@ -12,6 +12,7 @@
   <title>Tabletop AR Game Suite</title>
   <link rel="stylesheet" href="./css/styles.css" />
   <link rel="stylesheet" href="./css/crashout.css" />
+  <link rel="stylesheet" href="./css/lobby.css" />
   <!-- Bare "three" imports (used by the Plinth AR library) resolve to the vendored build. -->
   <script type="importmap">
     { "imports": { "three": "./vendor/three/three.module.js" } }
@@ -58,6 +59,7 @@
       <span id="anchorStatusDot" class="status-dot searching"></span>
       <span id="anchorStatusText">Starting camera...</span>
     </div>
+    <button id="anchorCameraBtn" class="primary-btn hidden" type="button">Enable camera</button>
     <button id="promptMotionBtn" class="primary-btn hidden" type="button">Tap to Enable 360° Motion</button>
     <a href="./anchor.html" target="_blank" class="anchor-link">Open Printable QR Anchor</a>
   </div>
@@ -122,133 +124,100 @@
     </div>
   </div>
 
-  <!-- Games Main Screen Modal (2-Step Staging -> Game Roller) -->
+  <!-- Session-first lobby. Invite QR joins; tabletop QR aligns physical space. -->
   <div id="lobbyModal" class="modal-backdrop">
-    <div class="lobby-card">
-      <div class="lobby-header">
-        <div>
-          <h1>Tabletop AR Games</h1>
-          <div id="roleBadge" class="role-badge">Connecting...</div>
+    <main class="lobby-card" aria-label="TTOP Party lobby">
+      <header class="lobby-header">
+        <div class="lobby-brand">
+          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M5 15L24 5 43 15 24 25Z" fill="currentColor"/><path d="M5 21L24 31 43 21v6L24 38 5 27Z" fill="currentColor" opacity=".58"/><circle cx="24" cy="15" r="3" fill="#10251f"/></svg></span>
+          <div><span class="brand-eyebrow">THE TABLE IS YOUR PLAYGROUND</span><h1>TTOP<span> PARTY</span></h1><div id="roleBadge" class="role-badge">Connecting...</div></div>
         </div>
         <div class="header-actions">
           <button id="lobbyFullscreenBtn" class="secondary-btn small" type="button">Fullscreen</button>
           <button id="closeLobbyBtn" class="secondary-btn small hidden" type="button">Resume</button>
         </div>
-      </div>
+      </header>
 
-      <!-- 2-Step Progress Stepper -->
-      <div class="lobby-stepper" role="tablist" aria-label="Setup steps">
-        <button id="stepTabSetup" class="step-tab active" type="button" role="tab" aria-selected="true">
-          <span class="step-num">1</span>
-          <span>Table &amp; Players</span>
-        </button>
+      <nav class="lobby-stepper" aria-label="Setup steps">
+        <button id="stepTabSetup" class="step-tab active" type="button" aria-pressed="true"><span class="step-num">1</span><span>Session &amp; Table</span></button>
         <span class="step-arrow" aria-hidden="true">→</span>
-        <button id="stepTabGames" class="step-tab" type="button" role="tab" aria-selected="false">
-          <span class="step-num">2</span>
-          <span>Choose Game</span>
-        </button>
-      </div>
+        <button id="stepTabGames" class="step-tab" type="button" aria-pressed="false"><span class="step-num">2</span><span>Game Setup</span></button>
+      </nav>
 
       <div id="relayBanner" class="relay-banner hidden">
-        <div class="relay-banner-text">
-          <strong>Cloud Relay URL</strong> (needed on GitHub Pages for cross-device rooms, or play solo):
-        </div>
-        <div class="relay-row">
-          <input id="relayInput" type="url" placeholder="wss://tabletop-ar-relay.yourname.workers.dev/ws" />
-          <button id="saveRelayBtn" class="secondary-btn small" type="button">Connect</button>
-        </div>
+        <div class="relay-banner-text"><strong>Connection settings</strong> · Connect a cloud relay for friends, or play offline.</div>
+        <div class="relay-row"><input id="relayInput" type="url" placeholder="wss://your-relay.workers.dev/ws" aria-label="Cloud relay URL"/><button id="saveRelayBtn" class="secondary-btn small" type="button">Connect</button></div>
+      </div>
+      <div id="guestNotice" class="guest-notice">
+        <div><strong id="tableStatus" role="status"></strong><p id="tableHint">Share the invite QR to bring friends to this session.</p></div>
+        <div class="table-actions"><button id="newTableBtn" class="secondary-btn" type="button">Host new table</button><button id="soloModeBtn" class="secondary-btn" type="button">Play solo</button></div>
       </div>
 
-      <div id="guestNotice" class="guest-notice hidden">
-        <strong id="tableStatus" role="status"></strong>
-        <div class="table-actions">
-          <button id="newTableBtn" class="primary-btn" type="button">Host a New Table</button>
-          <button id="soloModeBtn" class="secondary-btn" type="button">Play Solo</button>
-        </div>
-        <span id="tableHint">Both options leave this table and keep your board placement.</span>
-      </div>
-
-      <!-- STEP 1: Scan QR / Place Board & Gather Players -->
-      <section id="lobbyStepSetup" class="lobby-step" aria-label="Table and Players Setup">
+      <section id="lobbyStepSetup" class="lobby-step" aria-label="Session and Table">
+        <div class="lobby-heading"><span class="lobby-kicker">01 / THE TABLE</span><h2>Get everyone together.</h2><p>Join with your name, invite friends, then align each phone with the same physical table.</p></div>
         <div class="lobby-body">
-          <div class="lobby-col setup-panel">
-            <div class="section-label">1. Table &amp; QR Anchor</div>
-            <div class="setup-board-status">
-              <span id="setupBoardDot" class="status-dot searching"></span>
-              <span id="setupBoardText">Starting camera...</span>
-            </div>
+          <section class="lobby-col setup-panel">
+            <div class="panel-head"><div><span class="section-label">SESSION</span><h3>Players</h3></div><button id="joinQrBtn" class="secondary-btn small accent-outline" type="button">Invite QR</button></div>
+            <label class="field-label" for="nameInput">Your display name</label>
+            <div class="name-row"><input id="nameInput" type="text" maxlength="14" placeholder="Enter your name" autocomplete="nickname"/><button id="saveNameBtn" class="primary-btn small" type="button">Save</button></div>
+            <p class="panel-hint">The invite QR connects friends to the same session. They enter their own names here.</p>
+            <div id="rosterList" class="roster-list" aria-label="Table participants"></div>
+          </section>
+          <section class="lobby-col setup-panel">
+            <div class="panel-head"><div><span class="section-label">PHYSICAL TABLE</span><h3>Board placement</h3></div><span class="mini-marker" aria-hidden="true">▦</span></div>
+            <p class="panel-hint">Scan the <strong>printed tabletop anchor</strong> to align your view with everyone else, or use a regular 3D view.</p>
+            <div class="setup-board-status"><span id="setupBoardDot" class="status-dot searching"></span><span id="setupBoardText">Camera is off. Place your board when ready.</span></div>
             <div class="setup-board-actions">
-              <button id="scanBoardBtn" class="primary-btn full" type="button">📷 Scan QR / Place Board</button>
-              <div class="setup-sub-actions">
-                <button id="setupModeBtn" class="secondary-btn small" type="button">3D View</button>
-                <a href="./anchor.html" target="_blank" class="secondary-btn small">Print QR Anchor</a>
-              </div>
+              <button id="scanBoardBtn" class="primary-btn full" type="button">Scan anchor / Place board</button>
+              <div class="setup-sub-actions"><button id="setupModeBtn" class="secondary-btn small" type="button">3D View</button><a href="./anchor.html" target="_blank" rel="noopener" class="secondary-btn small">Print tabletop QR</a></div>
             </div>
-            <a class="secondary-btn small" href="./crashout.html">Crashout · No-print table test</a>
-            <div class="scale-row">
-              <label for="scaleSlider">AR Board Scale: <strong id="scaleVal">1.0x</strong></label>
-              <input id="scaleSlider" type="range" min="0.5" max="1.8" step="0.1" value="1.0" />
-            </div>
-          </div>
-
-          <div class="lobby-col setup-panel">
-            <div class="section-label">2. Players &amp; Room</div>
-            <div class="name-row">
-              <input id="nameInput" type="text" maxlength="14" placeholder="Your name" />
-              <button id="saveNameBtn" class="secondary-btn small" type="button">Set</button>
-              <button id="joinQrBtn" class="secondary-btn small accent-outline" type="button">Invite QR</button>
-            </div>
-
-            <div id="rosterList" class="roster-list"></div>
-
-            <div id="setupBotRow" class="bot-row hidden">
-              <button id="addBotBtn" class="secondary-btn small" type="button">+ Add Bot</button>
-              <button id="clearBotsBtn" class="secondary-btn small" type="button">Clear Bots</button>
-            </div>
-          </div>
+            <div class="scale-row"><label for="scaleSlider">Board scale <strong id="scaleVal">1.0x</strong></label><input id="scaleSlider" type="range" min="0.5" max="1.8" step="0.1" value="1.0"/></div>
+            <a class="panel-link" href="./crashout.html">Crashout no-print table test ↗</a>
+          </section>
         </div>
-
-        <div class="step-footer">
-          <div id="setupReadyNote" class="setup-ready-note">Scan the QR anchor or switch to 3D View, gather players, then choose a game.</div>
-          <button id="nextToGamesBtn" class="primary-btn step-cta" type="button">Next: Choose a Game →</button>
-        </div>
+        <div class="step-footer"><div id="setupReadyNote" class="setup-ready-note">Host can configure the game while friends join and place their boards.</div><button id="nextToGamesBtn" class="primary-btn step-cta" type="button">Game setup →</button></div>
       </section>
 
-      <!-- STEP 2: Slot-Machine Game Roller & Start Match -->
-      <section id="lobbyStepGames" class="lobby-step hidden" aria-label="Choose a Game">
-        <div class="games-readiness-bar">
-          <button id="backToSetupBtn" class="secondary-btn small" type="button">← Setup</button>
-          <div class="readiness-chips">
-            <span id="gamesBoardChip" class="ready-chip">Board: Pending</span>
-            <span id="gamesPlayerChip" class="ready-chip">👥 1 Player</span>
-          </div>
-        </div>
-
+      <section id="lobbyStepGames" class="lobby-step hidden" aria-label="Game Setup">
+        <div class="games-readiness-bar"><button id="backToSetupBtn" class="secondary-btn small" type="button">← Session &amp; Table</button><div class="readiness-chips"><span id="gamesBoardChip" class="ready-chip">Board: Pending</span><span id="gamesPlayerChip" class="ready-chip">1 Player</span></div></div>
+        <div class="lobby-heading"><span class="lobby-kicker">02 / THE GAME</span><h2>Pick your next rivalry.</h2><p id="gameSelectionHint">Choose a game, set up the match, then start when your group is ready.</p></div>
         <div id="gameRollerMount" class="game-roller-mount"></div>
-
-        <div id="difficultySection" class="difficulty-section">
-          <div class="section-label">Bot Difficulty</div>
-          <div id="difficultyGroup" class="difficulty-group" role="group" aria-label="Bot difficulty">
-            <button class="diff-btn" data-difficulty="easy" type="button">Easy</button>
-            <button class="diff-btn active" data-difficulty="medium" type="button">Medium</button>
-            <button class="diff-btn" data-difficulty="hard" type="button">Hard</button>
+        <div class="match-setup-panel">
+          <div class="panel-head"><div><span class="section-label">MATCH SETUP</span><h3 id="selectedGameHeading">Game settings</h3></div></div>
+          <p id="selectedGameDescription" class="match-description"></p><p id="selectedGameControls" class="panel-hint"></p>
+          <div id="setupBotRow" class="bot-settings hidden">
+            <div><label class="field-label">Bots</label><span id="botCountLabel" class="panel-hint">0 bots added</span></div>
+            <div class="bot-row"><button id="addBotBtn" class="secondary-btn small" type="button">+ Add bot</button><button id="clearBotsBtn" class="secondary-btn small" type="button">Clear bots</button></div>
+          </div>
+          <div id="difficultySection" class="difficulty-section"><div class="field-label">Bot difficulty</div><div id="difficultyGroup" class="difficulty-group" role="group" aria-label="Bot difficulty"><button class="diff-btn" data-difficulty="easy" type="button">Easy</button><button class="diff-btn active" data-difficulty="medium" type="button">Medium</button><button class="diff-btn" data-difficulty="hard" type="button">Hard</button></div></div>
+          <div id="basketballSettings" class="basketball-settings hidden">
+            <p class="panel-hint">Mix and match each option independently. Empty positions are filled by AI.</p>
+            <div class="settings-grid">
+              <label>Team size<select data-basketball-option="teamSize"><option value="2">2 on 2</option><option value="5">5 on 5</option></select></label>
+              <label>Rules<select data-basketball-option="rules"><option value="arcade">Arcade</option><option value="simulation">Simulation</option></select></label>
+              <label>Visuals<select data-basketball-option="presentation"><option value="arcade">Arcade / cel shaded</option><option value="realistic">Realistic</option></select></label>
+              <label>Heads<select data-basketball-option="bigHeads"><option value="false">Normal</option><option value="true">Big heads</option></select></label>
+              <label>Home team<select data-basketball-option="teamA"></select></label>
+              <label>Away team<select data-basketball-option="teamB"></select></label>
+              <label>Match time<select data-basketball-option="duration"><option value="120">2 min</option><option value="180">3 min</option><option value="300">5 min</option><option value="600">10 min</option></select></label>
+              <label>Score limit<select data-basketball-option="scoreLimit"><option value="11">11</option><option value="21">21</option><option value="50">50</option></select></label>
+            </div>
           </div>
         </div>
-
-        <div id="hostControls" class="host-controls hidden">
-          <button id="startGameBtn" class="primary-btn full start-match-btn" type="button">Start Match</button>
-        </div>
+        <div id="hostControls" class="host-controls hidden"><button id="startGameBtn" class="primary-btn full start-match-btn" type="button">Start Match</button><p id="launchNote" class="panel-hint"></p></div>
+        <div id="guestLaunchHint" class="guest-launch-hint hidden" role="status">Your host will start the match. You can place your board in Session &amp; Table while you wait.</div>
       </section>
-    </div>
+    </main>
   </div>
 
   <!-- Join QR Modal for Friends on Same Wi-Fi -->
   <div id="joinQrModal" class="modal-backdrop hidden">
     <div class="qr-invite-card">
-      <h3>Join This Table</h3>
-      <p>Scan with another phone's camera to join this tabletop room:</p>
+      <h3>Invite friends to this session</h3>
+      <p>Scan this invite with another phone to join. Use the separate printed tabletop QR to align the game in AR.</p>
       <div id="joinQrBox" class="join-qr-box"></div>
       <code id="joinUrlText" class="join-url"></code>
+      <button id="copyJoinUrlBtn" class="secondary-btn full" type="button">Copy invite link</button>
       <button id="closeJoinQrBtn" class="primary-btn" type="button">Done</button>
     </div>
   </div>

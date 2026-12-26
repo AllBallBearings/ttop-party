@@ -2,6 +2,7 @@ import { ARTracker } from './arTracker.js';
 import { TouchControls } from './controls.js';
 import { createClientGame } from './games/registry.js';
 import { GAME_CATALOG } from './shared/gameCatalog.js';
+import { TEAMS, normalizeBasketballOptions } from './shared/tabletopBasketballRoster.js';
 import { WEAPONS } from './shared/stickmanShowdownEngine.js';
 import { GameRoller } from './gameRoller.js';
 import { CITY_METRES } from './shared/crashoutScene.js';
@@ -144,6 +145,8 @@ const initialMeta = () => ({
   inGame: false,
   bots: [],
   wins: {},
+  participantReadiness: {},
+  basketballOptions: normalizeBasketballOptions(),
 });
 let hostMeta = initialMeta();
 
@@ -193,9 +196,33 @@ function needsArPlacement() {
   return arTracker.mode === 'ar' && (!arTracker.anchor || !arTracker.locked);
 }
 
-let lobbyStep = 'setup'; // 'setup' (Table & Players) | 'games' (Slot-Machine Game Roller)
+let lobbyStep = 'setup'; // Session first, game setup second.
 let rollerPreviewGameId = hostMeta.selectedGameId;
-let lastArStatus = { mode: 'ar', anchored: false, locked: false, message: 'Starting camera...' };
+let lastArStatus = { mode: 'ar', anchored: false, locked: false, message: 'Camera is off. Place your board when ready.' };
+let lastReadinessKey = '';
+
+function localReadiness() {
+  if (lastArStatus.mode === 'preview') return 'preview';
+  if (lastArStatus.anchored && lastArStatus.locked) return 'anchored';
+  return arTracker.cameraStarted ? 'scanning' : 'pending';
+}
+
+// Older relays already forward guest input fields and host metadata. Do not
+// require a Worker deployment to report these optional lobby statuses.
+function reportReadiness() {
+  if (!selfPlayerId || !hostId || !humanPlayers.some(p => p.id === selfPlayerId)) return;
+  const readiness = localReadiness();
+  const key = [selfPlayerId, hostId, readiness].join(':');
+  if (lastReadinessKey === key) return;
+  if (isSelfHost()) {
+    if (!hostController.active) return;
+    lastReadinessKey = key;
+    hostController.setParticipantReadiness(selfPlayerId, readiness);
+  } else if (ws?.readyState === WebSocket.OPEN) {
+    lastReadinessKey = key;
+    sendRelay({ type: 'input', lobbyReadiness: readiness });
+  }
+}
 
 function setLobbyStep(step) {
   lobbyStep = step === 'games' ? 'games' : 'setup';
@@ -204,11 +231,11 @@ function setLobbyStep(step) {
   if (els.lobbyStepGames) els.lobbyStepGames.classList.toggle('hidden', onSetup);
   if (els.stepTabSetup) {
     els.stepTabSetup.classList.toggle('active', onSetup);
-    els.stepTabSetup.setAttribute('aria-selected', String(onSetup));
+    els.stepTabSetup.setAttribute('aria-pressed', String(onSetup));
   }
   if (els.stepTabGames) {
     els.stepTabGames.classList.toggle('active', !onSetup);
-    els.stepTabGames.setAttribute('aria-selected', String(!onSetup));
+    els.stepTabGames.setAttribute('aria-pressed', String(!onSetup));
   }
   syncBoardReadinessUi();
 }
@@ -216,7 +243,7 @@ function setLobbyStep(step) {
 function syncBoardReadinessUi() {
   const s = lastArStatus;
   const inPreview = s.mode === 'preview';
-  const ready = inPreview || Boolean(s.anchored);
+  const ready = inPreview || Boolean(s.anchored && s.locked);
 
   const dotClass = 'status-dot ' + (
     inPreview
@@ -230,13 +257,13 @@ function syncBoardReadinessUi() {
     els.setupBoardText.textContent = inPreview
       ? '3D Tabletop View Ready'
       : s.anchored
-        ? (arTracker.anchorSource === 'marker' ? 'QR Anchor Locked on Table' : 'Board Placed on Table')
-        : s.message;
+        ? (s.locked ? 'Board pinned · Ready' : 'Board located · Confirm placement')
+        : arTracker.cameraStarted ? s.message : 'Camera is off. Place your board when ready.';
   }
   if (els.scanBoardBtn) {
     els.scanBoardBtn.textContent = !inPreview && s.anchored
-      ? '📷 Re-Scan QR / Move Board'
-      : '📷 Scan QR / Place Board';
+      ? 'Re-scan anchor / Move board'
+      : 'Scan anchor / Place board';
   }
   if (els.setupModeBtn) {
     els.setupModeBtn.textContent = inPreview ? 'AR Camera' : '3D View';
@@ -245,14 +272,14 @@ function syncBoardReadinessUi() {
     els.gamesBoardChip.textContent = inPreview
       ? '🖥️ 3D Tabletop'
       : s.anchored
-        ? (arTracker.anchorSource === 'marker' ? '✅ QR Anchored' : '✅ Board Placed')
+        ? (s.locked ? 'Board ready' : 'Confirm placement')
         : '📷 Place Board Next';
     els.gamesBoardChip.classList.toggle('ready', ready);
   }
   if (els.setupReadyNote) {
     els.setupReadyNote.textContent = ready
-      ? 'Board is ready! Invite any friends, then roll the wheel to pick a game.'
-      : 'Scan the printed QR anchor on your table (or switch to 3D View), then pick a game.';
+      ? 'Your board is ready. The host can start once the group is assembled.'
+      : 'You can configure the match while friends join and scan the tabletop anchor.';
   }
 }
 
@@ -273,6 +300,8 @@ function syncPlayUi() {
   const lobbyOpen = !els.lobbyModal.classList.contains('hidden');
   const inAr = arTracker.mode === 'ar';
   const placedUnpinned = inAr && Boolean(arTracker.anchor) && !arTracker.locked;
+  els.anchorPrompt.classList.toggle('hidden', lobbyOpen || !inAr || Boolean(arTracker.anchor));
+  document.getElementById('anchorCameraBtn').classList.toggle('hidden', lobbyOpen || !inAr || arTracker.cameraStarted);
 
   if (lobbyOpen) closeHudMenu();
 
@@ -367,6 +396,7 @@ function handleGameStarted(msg) {
   const isPanda = msg.gameId === 'panda-ramen';
   els.touchOverlay.classList.toggle('panda-ramen-active', isPanda);
   document.body.classList.toggle('panda-ramen-active', isPanda);
+  document.body.classList.toggle('tabletop-basketball-active', msg.gameId === 'tabletop-basketball');
   resetActionButtons();
   els.lobbyModal.classList.add('hidden');
   els.roundBanner.classList.add('hidden');
@@ -384,7 +414,7 @@ function handleReturnedLobby() {
   arTracker.setPreviewDist(13.5);
   arTracker.setPreviewLookAtY(0.4);
   els.touchOverlay.classList.remove('panda-ramen-active');
-  document.body.classList.remove('panda-ramen-active');
+  document.body.classList.remove('panda-ramen-active', 'tabletop-basketball-active');
   els.roundBanner.classList.add('hidden');
   setLobbyStep('games');
   els.lobbyModal.classList.remove('hidden');
@@ -442,6 +472,7 @@ const arTracker = new ARTracker({
     }
     syncBoardReadinessUi();
     syncPlayUi();
+    reportReadiness();
   },
 });
 
@@ -597,7 +628,7 @@ function renderLobby() {
   els.hostControls.classList.toggle('hidden', !host);
   const online = Boolean(ws?.readyState === WebSocket.OPEN && selfPlayerId);
   els.joinQrBtn.disabled = !online;
-  els.guestNotice.classList.toggle('hidden', host && !soloMode);
+  els.guestNotice.classList.remove('hidden');
   els.soloModeBtn.classList.toggle('hidden', soloMode);
   els.newTableBtn.classList.toggle('hidden', !relayUrl);
   els.tableStatus.textContent = soloMode ? 'Playing solo on this phone'
@@ -606,10 +637,12 @@ function renderLobby() {
     : !ws ? 'Connection lost. Retrying…'
     : !online ? 'Connecting to the table…'
     : hostPlayer && !hostPlayer.connected ? 'Waiting for the host to reconnect…'
+    : host ? 'Your table is open · Share an invite'
     : hostMeta.inGame ? 'You’re a guest in this game.'
-    : 'Waiting for the host to choose a game…';
+    : 'You joined the table · Waiting for host';
   els.tableHint.textContent = soloMode ? 'Host a table to invite friends by QR.'
-    : 'Start fresh on this phone. Other players stay at their table.';
+    : host ? 'Set up any game while your friends join.'
+    : 'The host chooses the game and rules. You can align your board now.';
   if (els.setupBotRow) els.setupBotRow.classList.toggle('hidden', !host);
   els.closeLobbyBtn.classList.toggle('hidden', !hostMeta.inGame);
 
@@ -642,7 +675,23 @@ function renderLobby() {
   }
 
   const activeDiff = hostMeta.botDifficulty || 'medium';
-  const hasDifficulty = viewedGame?.id === 'pixel-hoops' || viewedGame?.id === 'panda-ramen';
+  const hasDifficulty = ['pixel-hoops', 'panda-ramen', 'tabletop-basketball'].includes(viewedGame?.id);
+  document.getElementById('selectedGameHeading').textContent = viewedGame?.name || 'Game settings';
+  document.getElementById('selectedGameDescription').textContent = viewedGame?.tagline || '';
+  document.getElementById('selectedGameControls').textContent = viewedGame?.controlsHint || 'Match settings apply to the whole table.';
+  document.getElementById('gameSelectionHint').textContent = host ? 'Choose a game and configure the match before launching.' : 'Your host is setting up the match. You can scan the anchor while you wait.';
+  document.getElementById('botCountLabel').textContent = `${(hostMeta.bots || []).length} added · ${combined.filter(p=>p.connected && !p.isBot).length} human players`;
+  const bbSettings = document.getElementById('basketballSettings');
+  bbSettings.classList.toggle('hidden', viewedGame?.id !== 'tabletop-basketball');
+  const basketballOptions = normalizeBasketballOptions(hostMeta.basketballOptions);
+  for (const input of bbSettings.querySelectorAll('[data-basketball-option]')) {
+    input.value = String(basketballOptions[input.dataset.basketballOption]);
+    input.disabled = !host || hostMeta.inGame;
+  }
+  const readiness = hostMeta.participantReadiness || {};
+  const waiting = humanPlayers.filter(p=>p.connected && !['anchored','preview'].includes(p.id===selfPlayerId ? localReadiness() : readiness[p.id])).length;
+  document.getElementById('launchNote').textContent = waiting ? `${waiting} player${waiting===1?'':'s'} still placing a board. You can start now; they can finish placement as they join the match.` : 'All connected players have a board or 3D view.';
+  document.getElementById('guestLaunchHint').classList.toggle('hidden', host);
   els.difficultySection.classList.toggle('hidden', !hasDifficulty);
   for (const btn of els.difficultyGroup.querySelectorAll('.diff-btn')) {
     const level = btn.dataset.difficulty;
@@ -656,16 +705,31 @@ function renderLobby() {
   for (const p of combined) {
     const item = document.createElement('div');
     item.className = 'roster-item';
-    const me = p.id === selfPlayerId ? ' (You)' : '';
-    const botTag = p.isBot ? '<span class="tag bot">BOT</span>' : '';
-    const hostTag = p.isHost ? '<span class="tag host">HOST</span>' : '';
-    const offlineTag = !p.connected ? '<span class="tag offline">RECONNECTING</span>' : '';
-    item.innerHTML = `
-      <span class="color-dot" style="background:${p.color}"></span>
-      <span class="roster-name">${p.name}${me}</span>
-      ${hostTag}${botTag}${offlineTag}
-      <span class="roster-wins">${p.wins} W</span>
-    `;
+    const dot = document.createElement('span');
+    dot.className = 'color-dot';
+    dot.style.backgroundColor = p.color;
+    const label = document.createElement('span');
+    label.className = 'roster-name';
+    label.textContent = p.name + (p.id === selfPlayerId ? ' (You)' : '');
+    item.append(dot, label);
+    function tag(text, style) {
+      const el = document.createElement('span');
+      el.className = 'tag ' + style;
+      el.textContent = text;
+      item.append(el);
+    }
+    if (p.isHost) tag('HOST', 'host');
+    if (p.isBot) tag('BOT', 'bot');
+    else if (!p.connected) tag('RECONNECTING', 'offline');
+    else {
+      const status = p.id === selfPlayerId ? localReadiness() : (hostMeta.participantReadiness || {})[p.id];
+      const titles = { anchored: 'AR READY', preview: '3D VIEW', scanning: 'SCANNING', pending: 'NOT PLACED' };
+      tag(titles[status] || 'JOINED', ['anchored', 'preview'].includes(status) ? 'board' : 'wait');
+    }
+    const winsBadge = document.createElement('span');
+    winsBadge.className = 'roster-wins';
+    winsBadge.textContent = p.wins + ' W';
+    item.append(winsBadge);
     els.rosterList.appendChild(item);
   }
 
@@ -697,12 +761,13 @@ function renderHudPlayers(players) {
     card.innerHTML = `
       <div class="hud-avatar" style="background:${p.color}"></div>
       <div class="hud-info">
-        <div class="hud-name"><span>${p.name}</span>${weaponPill}</div>
+        <div class="hud-name"><span></span>${weaponPill}</div>
         <div class="hud-hp-track">
           <div class="hud-hp-fill" style="width:${pct}%; background:${p.color}"></div>
         </div>
       </div>
     `;
+    card.querySelector('.hud-name > span').textContent = p.name;
     els.playerHudBar.appendChild(card);
   }
 }
@@ -826,6 +891,8 @@ function startFresh(solo) {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     url.searchParams.set('room', Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''));
   }
+  const previousStep = lobbyStep;
+  saveDisplayName();
   // Keep the camera and pinned anchor alive. Reloads and invites will use
   // this table, never the old auto-discovered room.
   history.replaceState(null, '', url);
@@ -835,11 +902,13 @@ function startFresh(solo) {
   roomKey = '';
   humanPlayers = [];
   hostMeta = initialMeta();
+  lastReadinessKey = '';
   hostController = makeHost();
   document.body.classList.remove('surface-scan');
   rollerPreviewGameId = hostMeta.selectedGameId;
   pendingInput = { x: 0, y: 0, jump: false, shoot: false };
   handleReturnedLobby();
+  setLobbyStep(previousStep);
   if (solo) enterSoloMode();
   else connectRelay();
 }
@@ -847,6 +916,7 @@ function startFresh(solo) {
 function enterSoloMode() {
   disconnectRelay();
   soloMode = true;
+  lastReadinessKey = '';
   selfPlayerId = 'solo-p1';
   hostId = selfPlayerId;
   const savedName = localStorage.getItem(NAME_KEY) || 'Red';
@@ -859,6 +929,7 @@ function enterSoloMode() {
     isBot: false,
   }];
   hostController.activate(humanPlayers);
+  reportReadiness();
   renderLobby();
 }
 
@@ -918,6 +989,7 @@ function connectRelay() {
         break;
 
       case 'welcome':
+        lastReadinessKey = '';
         selfPlayerId = msg.playerId;
         roomKey = msg.roomKey || '';
         hostId = msg.hostId;
@@ -931,6 +1003,7 @@ function connectRelay() {
         } else {
           hostController.deactivate();
         }
+        reportReadiness();
         renderLobby();
         break;
 
@@ -944,6 +1017,7 @@ function connectRelay() {
         } else {
           hostController.deactivate();
         }
+        reportReadiness();
         renderLobby();
         break;
 
@@ -952,6 +1026,8 @@ function connectRelay() {
         hostId = selfPlayerId;
         hostController.activate(humanPlayers.filter(p => p.connected));
         hostController.returnToLobby();
+        lastReadinessKey = '';
+        reportReadiness();
         renderLobby();
         break;
 
@@ -965,7 +1041,8 @@ function connectRelay() {
 
       case 'input':
         if (isSelfHost() && msg.from) {
-          hostController.handleGuestInput(msg.from, msg);
+          if (typeof msg.lobbyReadiness === 'string') hostController.setParticipantReadiness(msg.from, msg.lobbyReadiness);
+          else hostController.handleGuestInput(msg.from, msg);
         }
         break;
 
@@ -1008,7 +1085,7 @@ window.addEventListener('pageshow', event => {
 });
 
 // UI event bindings
-els.saveNameBtn.addEventListener('click', () => {
+function saveDisplayName() {
   const name = els.nameInput.value.trim().slice(0, 14);
   if (!name) return;
   localStorage.setItem(NAME_KEY, name);
@@ -1019,7 +1096,11 @@ els.saveNameBtn.addEventListener('click', () => {
   } else if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type: 'set_name', name }));
   }
-});
+  els.saveNameBtn.textContent = 'Saved';
+  setTimeout(() => { els.saveNameBtn.textContent = 'Save'; }, 1400);
+}
+els.saveNameBtn.addEventListener('click', saveDisplayName);
+els.nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveDisplayName(); });
 
 els.saveRelayBtn.addEventListener('click', () => {
   const raw = els.relayInput.value.trim();
@@ -1118,13 +1199,32 @@ els.homeScreenTipClose.addEventListener('click', () => {
 
 installZoomGuard();
 
-els.startGameBtn.addEventListener('click', () => {
+let launching = false;
+els.startGameBtn.addEventListener('click', async () => {
+  if (!isSelfHost() || launching || els.startGameBtn.disabled) return;
+  launching = true;
+  els.startGameBtn.disabled = true;
   autoFullscreen();
   sound.unlock();
+  saveDisplayName();
   arTracker.requestMotionPermission();
-  if (isSelfHost()) {
-    hostController.startGame(undefined, { startPaused: needsArPlacement() });
-  }
+  if (arTracker.mode === 'ar' && !arTracker.cameraStarted) await arTracker.startCamera();
+  if (isSelfHost()) hostController.startGame(undefined, { startPaused: needsArPlacement() });
+  launching = false;
+  renderLobby();
+});
+
+const basketballPanel = document.getElementById('basketballSettings');
+for (const selector of basketballPanel.querySelectorAll('[data-basketball-option^=team]')) {
+  if (selector.dataset.basketballOption === 'teamSize') continue;
+  for (const team of TEAMS) selector.add(new Option(team.city + ' ' + team.name, team.id));
+}
+basketballPanel.addEventListener('change', event => {
+  if (!isSelfHost()) return;
+  const field = event.target.dataset.basketballOption;
+  if (!field) return;
+  const val = event.target.value;
+  hostController.setBasketballOptions({ [field]: field === 'bigHeads' ? val === 'true' : val });
 });
 
 els.addBotBtn.addEventListener('click', () => {
@@ -1177,6 +1277,14 @@ els.motionBtn.addEventListener('click', () => {
   arTracker.requestMotionPermission();
 });
 
+document.getElementById('anchorCameraBtn').addEventListener('click', async () => {
+  sound.unlock();
+  arTracker.requestMotionPermission();
+  await arTracker.startCamera();
+  syncPlayUi();
+  reportReadiness();
+});
+
 els.promptMotionBtn.addEventListener('click', () => {
   sound.unlock();
   arTracker.requestMotionPermission();
@@ -1217,6 +1325,7 @@ if (els.stepTabGames) {
 if (els.nextToGamesBtn) {
   els.nextToGamesBtn.addEventListener('click', () => {
     sound.unlock();
+    saveDisplayName();
     setLobbyStep('games');
   });
 }
@@ -1227,10 +1336,11 @@ if (els.scanBoardBtn) {
   els.scanBoardBtn.addEventListener('click', async () => {
     sound.unlock();
     arTracker.requestMotionPermission();
-    if (arTracker.mode === 'preview') {
+    if (arTracker.mode === 'preview' || !arTracker.cameraStarted) {
       const ok = await arTracker.startCamera();
       if (!ok) {
         syncBoardReadinessUi();
+        reportReadiness();
         return;
       }
     }
@@ -1244,8 +1354,10 @@ if (els.scanBoardBtn) {
 if (els.setupModeBtn) {
   els.setupModeBtn.addEventListener('click', async () => {
     sound.unlock();
-    await arTracker.toggleMode();
+    if (arTracker.mode === 'ar' && !arTracker.cameraStarted) arTracker.setPreviewMode('3D Tabletop View');
+    else await arTracker.toggleMode();
     syncBoardReadinessUi();
+    reportReadiness();
   });
 }
 
@@ -1291,6 +1403,19 @@ els.joinQrBtn.addEventListener('click', () => {
   els.joinQrModal.classList.remove('hidden');
 });
 
+document.getElementById('copyJoinUrlBtn').addEventListener('click', async e => {
+  try {
+    await navigator.clipboard.writeText(buildJoinUrl());
+    e.target.textContent = 'Copied!';
+    setTimeout(() => { e.target.textContent = 'Copy invite link'; }, 1500);
+  } catch {
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(els.joinUrlText);
+    selection.removeAllRanges(); selection.addRange(range);
+  }
+});
+
 els.closeJoinQrBtn.addEventListener('click', () => {
   els.joinQrModal.classList.add('hidden');
 });
@@ -1323,6 +1448,7 @@ function animate(now) {
 
 // Boot
 setLobbyStep('setup');
+els.nameInput.value = localStorage.getItem(NAME_KEY) || '';
 els.relayInput.value = getSavedRelayUrl();
 if (surfaceScan) {
   // This entry point works on static hosting even if the room relay is down.
@@ -1339,5 +1465,5 @@ if (surfaceScan) {
 } else {
   connectRelay();
 }
-arTracker.startCamera();
+if (surfaceScan) arTracker.startCamera();
 requestAnimationFrame(animate);
