@@ -31,7 +31,19 @@ try {
     });
     return page;
   };
+  let snapshot;
+  const wait = async (condition, timeout=15000) => {
+    const end = Date.now()+timeout;
+    while (!condition() && Date.now()<end) await new Promise(resolve => setTimeout(resolve, 80));
+    assert.ok(condition(), 'expected authoritative snapshot');
+  };
   const host = await open({ width: 390, height: 844 });
+  host.on('websocket', socket => socket.on('framesent', ({payload}) => {
+    try {
+      const state = JSON.parse(payload).payload?.state;
+      if (state?.gameId === 'tabletop-basketball') snapshot = state;
+    } catch {}
+  }));
   const guest = await open({ width: 1100, height: 760 });
   await host.goto(url);
   await host.waitForSelector('#roleBadge.is-host');
@@ -78,13 +90,35 @@ try {
   await guest.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden', { state: 'attached' });
   await host.waitForSelector('#shootBtn:visible');
   await guest.waitForSelector('#shootBtn:visible');
+  await wait(() => snapshot?.players?.some(p => p.name === 'Guest Tester'));
+  const seated = () => snapshot?.players?.find(p => p.name === 'Guest Tester');
+  const old = { ...seated() };
+  await guest.keyboard.down('ArrowRight');
+  try {
+    await wait(() => {
+      const now = seated();
+      return now && Math.hypot(now.x-old.x, now.z-old.z) > .3;
+    });
+  } finally {
+    await guest.keyboard.up('ArrowRight');
+  }
+  // A guest can reload into an active match without changing the host's rules.
+  await guest.reload();
+  await guest.waitForSelector('body.tabletop-basketball-active', { state: 'attached' });
+  await wait(() => snapshot?.players?.some(p => p.name === 'Guest Tester'));
   // Reopen lobby over a running game, check menu and local preview persist.
   await host.click('#hudMenuBtn');
   await host.click('#menuBtn');
   await host.waitForSelector('#lobbyModal:visible');
   assert.equal(await host.evaluate(() => window.__tabletop.arTracker.mode), 'preview');
+  // Rematch uses same configured lineups/settings and starts clock anew.
+  const timeBefore = snapshot?.roundTime;
+  await host.click('#stepTabGames');
+  await host.click('#startGameBtn');
+  await wait(() => snapshot?.roundTime < timeBefore);
+  assert.equal(snapshot.players.length,10);
   assert.deepEqual(errors, []);
-  console.log('PASS: names, invite, independent browsers, readiness, host authority, settings sync, 5v5 launch, lobby resume');
+  console.log('PASS: names, invite, independent browsers, readiness, host authority, settings sync, 5v5 launch, remote movement, guest reconnect, rematch');
 } finally {
   await browser?.close();
   for (const client of sockets.clients) client.terminate();
