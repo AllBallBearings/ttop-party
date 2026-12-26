@@ -56,6 +56,7 @@ for vs,ts in faces:
  mat=None
  if rangeall(vs,0,13379):
   mat=region(center)
+  if mat==5:continue # replaced by the original enclosed athletic shoe below
   # Body is retained at exposed areas or covered by colored athletic clothing;
   # a separate loose-fitting tights helper overlays the uniform region.
  elif rangeall(vs,14598,14741):
@@ -63,40 +64,46 @@ for vs,ts in faces:
   delta=center-eye;mat=8 if delta.y<-.015 and abs(delta.x)<.011 and abs(delta.z)<.010 else 7
  elif rangeall(vs,14742,14991):mat=6
  elif rangeall(vs,14992,15127):mat=10
- elif rangeall(vs,15328,18001):
-  mat=region(center)
-  if mat not in [1,3,4,5]:continue
-  # Original garment seam and waistband trim using the helper's larger surface.
-  if mat==3 and .93<center.z<.97:mat=3
-  if mat==3 and .50<center.z<.526:mat=2
-  if mat==1 and 1.40<center.z<1.42:mat=1
- elif rangeall(vs,18722,19149):
-  # Use only the scalp and crown portion of the supplied helper surface.
-  if False:mat=6
  if mat is not None:chosen.append((vs,ts,mat))
-# Smooth original athletic uniform overlays. These are made for this project;
-# they hide triangulated color boundaries on the stock body and have clean hems.
+# Seamless continuous body surface with a tailored athletics silhouette.
+# The uniform is baked into contiguous material slots; the runtime additionally
+# uses continuous bind-space projection for smooth collars, hems and print.
+# No duplicated body/tights or floating rings, which caused clothing intersections.
+def smoothstep(lo,hi,v):
+    t=max(0,min(1,(v-lo)/(hi-lo)));return t*t*(3-2*t)
+for i in range(13380):
+    v=verts[i];x,y,z=v
+    # Shorts are slightly relaxed away from the thighs, with a full leg opening.
+    w=smoothstep(.48,.52,z)*(1-smoothstep(.91,1.00,z))*(1-smoothstep(.27,.34,abs(x)))
+    if w:
+        cx=(1 if x>=0 else -1)*(.11+.042*(1-smoothstep(.52,.85,z)))
+        v.x+=.45*w*(x-cx);v.y+=.43*w*(y+.022)
+        drape=smoothstep(.73,.80,z)*(1-smoothstep(.91,.97,z))*(1-smoothstep(.045,.12,abs(x)))
+        if y<-.02:v.y=min(v.y,v.y+drape*(-.14-v.y))
+    # Slightly padded shoes with flat soles and a wider toe box.
+    shoe=1-smoothstep(.10,.145,z)
+    if shoe and abs(x)<.36:
+        cx=(1 if x>=0 else -1)*.13
+        v.x+=.15*shoe*(x-cx);v.y-=.013*shoe
+        v.z=max(0,z+.007*shoe)
 generated={}
-def ring_surface(rings,material,trimrings=()):
-    # rings: list of functions theta -> xyz in Blender's Z-up coordinates.
-    ids2=[];seg=32
-    for fn in rings:
+# Closed original sneaker loft around the stock foot; no individual exposed
+# toe topology. Each ring is weighted to the nearby foot/ball bones.
+for side in [-1,1]:
+    rows=[];seg=40
+    for h,rx,ry,cy in [(0.006,.061,.135,-.093),(.022,.069,.141,-.093),(.037,.069,.142,-.093),(.063,.066,.139,-.088),(.100,.055,.104,-.065),(.143,.046,.055,-.020),(.147,.043,.049,-.020)]:
         row=[]
         for k in range(seg):
             th=2*math.pi*k/seg
-            row.append(len(verts));verts.append(Vector(fn(th)));generated[row[-1]]=True
-        ids2.append(row)
-    for level in range(len(ids2)-1):
-        a,b=ids2[level],ids2[level+1]
+            # Broader toe-box and flatter sole than the anatomical foot.
+            xx=side*.216+rx*math.cos(th);yy=cy+ry*math.sin(th)
+            row.append(len(verts));verts.append(Vector((xx,yy,h)));generated[row[-1]]=True
+        rows.append(row)
+    for level in range(len(rows)-1):
+        a,b=rows[level],rows[level+1]
         for k in range(seg):
-            nxt=(k+1)%seg
-            chosen.append(([a[k],a[nxt],b[nxt],b[k]],[-1]*4,2 if level in trimrings else material))
-def ellipse(rx,ry,z,cy=-.022,cx=0):return lambda t:(cx+rx*math.cos(t),cy+ry*math.sin(t),z)
-# Original sleeveless tank with separate low side armhole and rounded neck.
-ring_surface([ellipse(.176,.128,.94),ellipse(.18,.128,.952),ellipse(.165,.125,1.03),ellipse(.151,.122,1.15),ellipse(.185,.135,1.23),lambda t:(.228*math.cos(t),-.026+.116*math.sin(t),1.37-.10*abs(math.cos(t))**2),lambda t:(.223*math.cos(t),-.026+.114*math.sin(t),1.382-.10*abs(math.cos(t))**2)],1,())
-# Loose shorts with smoothly circular hems. Underlying tights provide robust coverage.
-for side in [-1,1]:
-    ring_surface([ellipse(.125,.102,.518, -.022,side*.145),ellipse(.125,.102,.535,-.022,side*.145),ellipse(.127,.112,.68,-.022,side*.125),ellipse(.136,.124,.82,-.022,side*.096),ellipse(.118,.13,.935,-.022,side*.082)],3,(0,))
+            k2=(k+1)%seg;chosen.append(([a[k],a[k2],b[k2],b[k]],[-1]*4,5))
+    chosen.append((list(reversed(rows[0])),[-1]*seg,5))
 ids=sorted({i for vs,ts,mat in chosen for i in vs});idmap={old:i for i,old in enumerate(ids)}
 mesh=bpy.data.meshes.new('UniformedAthlete');mesh.from_pydata([verts[i] for i in ids],[],[[idmap[i] for i in vs] for vs,_,_ in chosen]);mesh.update()
 obj=bpy.data.objects.new('UniformedAthlete',mesh);bpy.context.collection.objects.link(obj)
@@ -130,7 +137,7 @@ for i in ids:
  obj.vertex_groups[nearest.name].add([idmap[i]],1,'REPLACE')
 bpy.context.view_layer.objects.active=obj
 obj.select_set(True)
-dec=obj.modifiers.new('Mobile mesh optimization','DECIMATE');dec.ratio=.55;dec.use_collapse_triangulate=True
+dec=obj.modifiers.new('Mobile mesh optimization','DECIMATE');dec.ratio=.83;dec.use_collapse_triangulate=True
 bpy.ops.object.modifier_apply(modifier=dec.name)
 mod=obj.modifiers.new('Stock game-engine skin','ARMATURE');mod.object=arm;obj.parent=arm
 # No nudity is exported as a separate asset; jersey, shorts, socks, shoes
