@@ -23,3 +23,17 @@ concept, mobile FPS measurement or real-phone AR tracking validation.
 
 Historical [second review](../basketball-review/README.md) is retained to show
 the progression from the previous branch.
+
+## Phone-scale default tabletop view
+
+Captured using `basketballArt.mjs` at a 390×844 browser viewport, not a physical
+phone. The game is in normal 3D tabletop preview (not TV camera and not an AR
+camera). The two captures are independent live matches, so only the scripted
+dunk above is a same-state comparison.
+
+- [Realistic tabletop](realistic-phone-tabletop.jpg)
+- [Arcade tabletop](arcade-phone-tabletop.jpg) (big heads enabled on this test)
+
+The tabletop scene remains fully 3D. For Arcade only, the virtual scene uses
+a 195×422 grid at this viewport and composites with nearest-pixel sampling.
+The actual camera background is kept full-resolution in AR mode.

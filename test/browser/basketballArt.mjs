@@ -8,7 +8,7 @@ let browser;
 const title='Trademarked Basketball League Live Jam Dos Mil Veintisiete';
 try {
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']});
- for(const [mode,teamSize,viewport] of [['realistic',5,{width:1280,height:800}],['arcade',2,{width:1280,height:800}],['realistic',2,{width:390,height:844}],['arcade',2,{width:390,height:844}]]){
+ for(const [mode,teamSize,viewport] of [['realistic',5,{width:1280,height:800}],['arcade',2,{width:1280,height:800}],['realistic',2,{width:390,height:844}],['arcade',2,{width:390,height:844}]].filter(([, ,v])=>process.env.BASKETBALL_ART_ONLY==='portrait'?v.width<v.height:process.env.BASKETBALL_ART_ONLY==='landscape'?v.width>v.height:true)){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));

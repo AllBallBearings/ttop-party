@@ -27,10 +27,10 @@ function decoded(ctx,name){
 }
 // Full-band audio retains a little headroom before the group limiter.
 const MIX = {
- real:{bounce:.43,far:.29,catch:.33,rim:.47,net:.37,step:.095,squeak:.22,
-  whistle:.35,horn:.49,bed:.19,cheer:.38,gasp:.18,voice:.35,wet:.16},
- arcade:{bounce:.51,far:.34,catch:.44,rim:.56,net:.46,step:.095,squeak:.26,
-  whistle:.34,horn:.50,bed:.23,cheer:.49,gasp:.25,voice:.60,wet:.085},
+ real:{bounce:.67,far:.48,catch:.37,rim:.49,net:.41,step:.105,squeak:.24,
+  whistle:.27,horn:.33,bed:.49,cheer:.68,gasp:.44,voice:.17,wet:.13},
+ arcade:{bounce:.73,far:.51,catch:.46,rim:.59,net:.46,step:.105,squeak:.28,
+  whistle:.29,horn:.36,bed:.55,cheer:.77,gasp:.49,voice:.36,wet:.075},
 };
 const bend=(x)=>Math.tanh(x);
 export function getBasketballVolume(){
@@ -44,7 +44,7 @@ export class BasketballAudio {
   this.arcade=arcade;this.mix=arcade?MIX.arcade:MIX.real;
   this.ctx=null;this.bank=null;this.bedBuffer=null;this.lastEvent=null;this.lastBounce=-Infinity;
   this.previousBall=null;this.lastTime=null;this.steps=new Map();this.lastStep=-Infinity;
-  this.lastSpecial=-Infinity;this.lastTurbo=-Infinity;this.voiceUntil=0;this.disposed=false;
+  this.lastSpecial=-Infinity;this.lastTurbo=-Infinity;this.voiceUntil=0;this.crowdEnergy=0;this.disposed=false;
   this.active=new Set();this.motionContacts=new Set();this.fallback=new Map();this.variants=new Map();this.seed=27181;this.yaw=0;
   this.live=false;this.loading=false;this.bankState='loading';this.bedState='loading';
   // Start local fetch before the first gesture. No external URLs, no playback
@@ -73,9 +73,13 @@ export class BasketballAudio {
   if(this.ctx)this._release();
   const ctx=this.ctx=sound.ctx;this.bankState='loading';this.bedState='loading';
   this.bus=ctx.createGain();this.bus.gain.value=getBasketballVolume();
-  this.comp=ctx.createDynamicsCompressor();this.comp.threshold.value=-15;this.comp.knee.value=12;this.comp.ratio.value=this.arcade?5.5:3.6;
+  this.comp=ctx.createDynamicsCompressor();this.comp.threshold.value=-14;this.comp.knee.value=12;this.comp.ratio.value=this.arcade?4.5:3.3;
   this.comp.attack.value=.003;this.comp.release.value=.16;
-  this.bus.connect(this.comp);this.comp.connect(ctx.destination);
+  this.bus.connect(this.comp);
+  // Leave codec/phone speaker headroom even for simultaneous full-crowd and
+  // rim impacts. The limiter catches dynamic peaks; a final trim prevents
+  // the near-full-scale transients from reaching the destination.
+  this.output=ctx.createGain();this.output.gain.value=.87;this.comp.connect(this.output);this.output.connect(ctx.destination);
   // Separate direct court, atmosphere, voice and spatial room sends with a
   // short stereo impulse. Nothing connects directly to the suite's other FX.
   this.court=ctx.createGain();this.court.gain.value=1;this.court.connect(this.bus);
@@ -182,7 +186,12 @@ export class BasketballAudio {
  _clean(v){if(!this.active.delete(v))return;try{v.src.disconnect();v.eq?.disconnect();v.g.disconnect();v.panner?.disconnect();}catch{}}
  _stop(v){try{v.src.onended=null;v.src.stop();}catch{}this._clean(v);}
  _court(key,level,x,z,opts={}){return this._play(key,{gain:level,x,z,rate:.92+this.random()*.16,...opts});}
- _crowd(key,level,opts={}){return this._play(key,{gain:level,group:'crowd',reverb:false,priority:2,rate:.94+this.random()*.12,...opts});}
+ _crowd(key,level,opts={}){
+  if(key==='cheer'){this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.62);if(this.ctx)this.lastCheerAt=this.ctx.currentTime;}
+  else if(key==='gasp')this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.22);
+  if(this.live)this._bed(1+this.crowdEnergy*.24);
+  return this._play(key,{gain:level,group:'crowd',reverb:false,priority:2,rate:.97+this.random()*.06,...opts});
+ }
  _comment(keys,{delay=0,critical=false}={}){
   if(!this.bank||!this.ctx||!keys.length)return;
   const t=this.ctx.currentTime+delay;
@@ -194,7 +203,7 @@ export class BasketballAudio {
   }
   const key=keys[Math.floor(this.random()*keys.length)];
   const length=this._play(key,{gain:this.mix.voice,group:'voice',delay,priority:4,rate:this.arcade?1.03:1,reverb:!this.arcade});
-  if(length){this.voiceUntil=t+length+(this.arcade?.36:.65);if(this.bedGain)this._target(this.bedGain.gain,this.mix.bed*.75,.08);}
+  if(length){this.voiceUntil=t+length+(this.arcade?.86:1.1);}
  }
  footContact(player,strength=1,squeak=false){
   const t=this.lastTime??0,old=this.steps.get(player?.id);if(!player||!this._ensure())return;
@@ -209,7 +218,7 @@ export class BasketballAudio {
   const t=this.lastTime??0;if(t-this.lastSpecial<.40)return;this.lastSpecial=t;
   if(type==='shatter'){
    this._court('shatter',.67,x,z,{priority:5,rate:.95});
-   this._crowd('cheer',.48,{delay:.12});
+   if(this.ctx.currentTime-(this.lastCheerAt??-Infinity)>.4)this._crowd('cheer',this.mix.cheer*1.05,{delay:.12});
    this._comment(['arc_shatter'],{delay:.27,critical:true});
   }else if(type==='fire'||type==='overdrive')this._court('fire',.43,x,z,{priority:3,rate:1});
  }
@@ -234,11 +243,11 @@ export class BasketballAudio {
      if(hot&&Number(shooter?.heat)===2){
       this._court('fire',.36,x,z,{priority:3,delay:.11});
       this._comment(['arc_hot'],{delay:.21});
-     }else this._comment(dunk?['arc_dunk1','arc_dunk2','arc_dunk3']:e.points===3?['arc_three1','arc_three2']:['arc_two1','arc_two2'],{delay:.16});
+     }else if(dunk||e.points===3||this.random()<.38)this._comment(dunk?['arc_dunk1','arc_dunk2','arc_dunk3']:e.points===3?['arc_three1','arc_three2']:['arc_two1','arc_two2'],{delay:.16});
     }else{
      // Arena PA acknowledges a made basket rather than constantly calling
      // routine dribbles, steals and ordinary possessions.
-     if(dunk||e.points===3||this.random()<.55)
+     if(dunk||e.points===3)
       this._comment(dunk?['real_dunk']:e.points===3?['real_three']:['real_two'],{delay:.24});
     }
     break;
@@ -296,8 +305,12 @@ export class BasketballAudio {
   if(state.event&&state.event.id!==oldID)this._event(state.event,state,oldBall);
   this.live=playing;
   if(first)this._startBed();
-  const speechActive=this.ctx.currentTime<this.voiceUntil;
-  const pressure=playing?(speechActive?.73:ball.mode==='shot'?1.12:1):.12;
+  this.crowdEnergy=Math.max(0,this.crowdEnergy-dt*.31);
+  // The crowd persists under commentary and rises in anticipation while a
+  // shot hangs in the air. Tight late games have a higher pressure floor.
+  const close=Array.isArray(state.score)&&Math.abs(finite(state.score[0])-finite(state.score[1]))<4;
+  const late=(Number.isFinite(state.clock)&&state.clock<20&&close)? .13 : 0;
+  const pressure=playing?(1+this.crowdEnergy*.26+(ball.mode==='shot'?.14:0)+late):.14;
   this._bed(pressure);
   if(!playing)return;
   let caught=false;
@@ -307,7 +320,11 @@ export class BasketballAudio {
   if(oldBall&&(ball.mode==='controlled'||ball.mode==='loose')&&!caught&&ball.mode===oldBall.mode&&ball.y<.38&&oldBall.y>=.38&&time-this.lastBounce>.16){
    this.lastBounce=time;
    const key=(Math.abs(finite(ball.z))>6||Math.abs(finite(ball.x))>4.3)&&!this.arcade?'bounce_far':'bounce';
-   this._court(key,key==='bounce'?this.mix.bounce:this.mix.far,ball.x,ball.z,{priority:2,rate:.90+this.random()*.15});
+   const owner=state.players?.find(p=>p.id===ball.owner);
+   const speed=Math.hypot(finite(owner?.vx),finite(owner?.vz));
+   const descent=dt>0?Math.max(0,(oldBall.y-ball.y)/dt):0;
+   const force=clamp(.84+descent*.018+speed*.038,.85,1.14);
+   this._court(key,(key==='bounce'?this.mix.bounce:this.mix.far)*force,ball.x,ball.z,{priority:2,rate:clamp(.94+force*.055+this.random()*.075,.92,1.12)});
   }
   const activeBall=ball.mode!=='dead'&&ball.mode!=='made',near=[];
   for(const p of state.players||[]){
@@ -350,7 +367,7 @@ export class BasketballAudio {
  _release(){
   for(const v of [...this.active])this._stop(v);
   try{this.bedSource?.stop();this.bedSource?.disconnect();this.bedGain?.disconnect();}catch{}
-  for(const n of [this.court,this.crowd,this.voices,this.reverb,this.wet,this.bus,this.comp])try{n?.disconnect();}catch{}
+  for(const n of [this.court,this.crowd,this.voices,this.reverb,this.wet,this.bus,this.comp,this.output])try{n?.disconnect();}catch{}
   this.bedSource=null;this.bedGain=null;this.reverb=null;this.wet=null;this.bank=null;this.bedBuffer=null;this.fallback.clear();
  }
  dispose(){if(this.disposed)return;this.disposed=true;this.live=false;this.motionContacts.clear();this._release();}

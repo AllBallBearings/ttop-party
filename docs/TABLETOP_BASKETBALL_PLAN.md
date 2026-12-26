@@ -247,3 +247,41 @@ play capture runs at fixed game-time 24Hz (not a claim of sustained frame
 rate). Production-level character individuality, motion/contact polish and
 real iPhone validation remain open. Do not conflate these improvements with
 a complete AAA-quality game.
+
+### Follow-up to listening review
+
+Jared requested stronger, more excited ambience and a better hardwood
+basketball bounce after listening to the initial two mixes. Revised audio
+workstream `98dc1b9`: layered actual CC0 crowd-cheer/applause and staged
+group-cheer recordings into wider 14.05-second stereo arena beds; recorded
+parquet/wood-floor basketball contacts replace the softer old bounce, with
+aligned transient and short resonant tail. Lower announcer prominence,
+different arcade/realistic mix balance, clamped output headroom and no
+duplicate cheer when a hot dunk also shatters glass. New stereo bank contains
+91 regions; previous threshold of 87 was only the first audio candidate.
+Source credits, licensing, rebuild and measured demo results are in
+[the production audio README](../public/assets/tabletop-basketball/audio/README.md).
+Subjective phone-speaker listening approval remains open.
+
+### Final combined validation
+
+- [x] Same actual seeded 2v2 drive/dunk passed in BOTH modes, all four actors
+  verified with active recorded poses. Both state sequences and scores
+  exactly equal; only Arcade has the visible heat trail and glass effect.
+  [Matched game frames](basketball-production-review/README.md).
+- [x] Actual 390×844 desktop Chromium preview in both modes switches TV view
+  and back. Arcade virtual grid was 195×422 (realistic native resolution);
+  representative tableau 2v2 scene triangles 110,272 arcade and 250,572
+  realistic, before projection; not a frame-rate metric or phone result.
+- [x] Synthetic printed QR run verified AR camera background and virtual
+  overlay independent from each other, anchor retained; multiplayer relay
+  test verified 5v5 setup, guest readiness, remote movement, reconnect,
+  rematch and shared scale. All five suite games launch; arcade framebuffer,
+  HUD and effects reset before launching Crashout in the same room.
+- [x] Actual browser audio loads the revised 61.747-second stereo bank and
+  14.05-second stereo bed in both modes, plays actual samples and disposes
+  cleanly; targeted 7 audio tests and the 63-game suite passed.
+- [ ] Jared's final art/audio/playability approval and physical device
+  performance; actual sustained iPhone frame rate and two-person AR are
+  not verified by these browser tests. Continue higher-end art and authored
+  interaction work if needed; do not label it completed AAA fidelity.
