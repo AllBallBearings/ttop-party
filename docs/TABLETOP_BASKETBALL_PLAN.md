@@ -164,3 +164,146 @@ See `public/assets/tabletop-basketball/README.md` for source/provenance.
 - Next: Jared judges art on deployed branch, then dedicated high-quality
   character mesh/motion and actual mobile performance work. The full AAA
   visual goal and physical-device milestones remain unchecked.
+
+## Production-quality redesign — 2026-12-26, after second live review
+
+Jared rejected the look and movement of both styles as too similar / amateur,
+and explicitly relaxed the no-pixelation preference for Arcade: it should
+feel like an original **3D interpretation of 1993 coin-op basketball**, not a
+cel-shaded toggle on a simulation. Realistic should aim for NBA Live / NBA 2K
+sports broadcast quality. Audio and special effects need a separate production
+pass. This is an art/animation/audio target, not a claim of AAA parity; an AAA
+studio-quality player roster and animation library require substantially more
+bespoke authored assets, contact animation and mobile profiling.
+
+Reference research: The Strong's
+[original 1993 screen capture](https://artsandculture.google.com/asset/nba-jam-screen-capture-midway/cAGClZmcUuq7YQ?hl=en),
+[International Arcade Museum game record](https://www.arcade-museum.com/Videogame/nba-jam)
+and [1993 longplay](https://www.youtube.com/watch?v=dAUUCY1gX84) (page and
+description accessible; muted cloud playback stalled, so we used stills and
+museum description rather than claim to have watched a complete video).
+The actual reference has bright hardwood, blue/colored keys, high-contrast
+digitized human silhouettes, side-court framing, low-pixel display, player
+name/turbo bars, spectacular leaps and loud event-responsive announcements.
+Jared's supplied realistic screenshot remains private; no commercial
+reference asset is incorporated.
+
+### Workstreams
+- [x] Truly independent arcade arena geometry, saturated original court map,
+  backboard/arena color, coin-op stat/score HUD and the OFL pixel font.
+  Low-resolution nearest-sampled virtual rendering and palette quantization
+  in preview **and** AR; the camera background stays full resolution.
+- [x] Realistic court/home identity, PBR maple clearcoat and roughness, curved
+  corner stands, original scorer desks/courtside equipment and dark distant
+  concourse crowd from documented public-domain photograph; broadcast framing
+  distinct from Arcade.
+- [x] Movement workstream: genuine measured CMU recorded basketball clips
+  (motion trials, retargeted 53-bone library, clip blend/contact/IK), with
+  gather/release timing authoritative and visual modes independent. Realistic
+  smooth interpolation; Arcade quantized pose cadence and exaggerated airtime.
+- [x] Audio workstream: 87 edited recorded Foley/voice/impact regions in one
+  small bank, separate stereo arena beds, separate mixes, positional sound,
+  real foot contacts, original licensed PA voice, no music. Sampled audio
+  plays with fallback if asset unavailable, and mute/volume remain local.
+- [x] Arcade effect system: retro fireball trails, rim-rocker bursts, turbo
+  dust and hit flashes, conditional glass shards with matching original sound;
+  no shatter in realistic. Both modes have rim and net response rather than
+  purely decorative particles. TV camera impact response stays preview-only.
+- [ ] Quality review: verify matched actual engine play in both views (same
+  normal heads, same teams, 2v2 size, rules and camera), one default portrait
+  tabletop frame, compare movement and audio, obtain Jared's subjective review.
+- [ ] Actual physical iPhone sound, sustained frame-time/thermal and two-phone
+  QR validation. No software-Chromium renderer count proves this.
+- [ ] Further production art: individual scans/rigs, tailored garment topology,
+  full authored contact/defense and collision transitions and advanced rendering
+  if the result is still below Jared's standard. Keep M6/M9/M10 open.
+
+Work in branch `feature/basketball-production-overhaul` based on merged
+visual checkpoint `cfa66ad7`. Existing games, including Pixel Hoops and Panda,
+remain separate. Do not merge main automatically. Use the actual browser
+entrypoint, not concept imagery, for all review captures.
+
+### Third production checkpoint evidence
+
+The player and motion workstream is published at `f9e2ef70`; 13 genuine
+retargeted clips and three CC0 sculpted facial variations (20,124 triangles,
+53 bones, morph deltas) plus realistic surface normal detail. The audio workstream
+initial checkpoint `358ff9ab` includes recorded court sounds, two mode beds and
+original voice. Jared heard the first audio demonstrations and judged them
+too dull; **revision requested:** stronger, excited persistent audience
+ambience and a sharper, more resonant authentic hardwood dribble sound, not
+just uniform volume. The new visual comparison demonstrated via the actual
+fixed-step engine includes same teams, rules, 2v2 normal heads, framing and
+drive-to-dunk in both modes. Real recorded motion on all four athletes in
+both; scores and ball trajectory identical; conditional hot arcade dunk
+shattered visual backboard only in arcade. [Matched actual frames](basketball-production-review/README.md).
+
+Initial combined `npm test` passed 6 relay, 62 games, 24 AR (**92**);
+62 games reran after final engine/rig optimization. Previous synthetic AR
+anchor test, now exercising the reduced-resolution virtual overlay over
+native camera, passed; all five games launched. Final three-workstream
+browser and audio tests must be recorded before review. The silent matched
+play capture runs at fixed game-time 24Hz (not a claim of sustained frame
+rate). Production-level character individuality, motion/contact polish and
+real iPhone validation remain open. Do not conflate these improvements with
+a complete AAA-quality game.
+
+### Follow-up to listening review
+
+Jared requested stronger, more excited ambience and a better hardwood
+basketball bounce after listening to the initial two mixes. Revised audio
+workstream `98dc1b9`: layered actual CC0 crowd-cheer/applause and staged
+group-cheer recordings into wider 14.05-second stereo arena beds; recorded
+parquet/wood-floor basketball contacts replace the softer old bounce, with
+aligned transient and short resonant tail. Lower announcer prominence,
+different arcade/realistic mix balance, clamped output headroom and no
+duplicate cheer when a hot dunk also shatters glass. New stereo bank contains
+91 regions; previous threshold of 87 was only the first audio candidate.
+Source credits, licensing, rebuild and measured demo results are in
+[the production audio README](../public/assets/tabletop-basketball/audio/README.md).
+Subjective phone-speaker listening approval remains open.
+
+### Final combined validation
+
+- [x] Same actual seeded 2v2 drive/dunk passed in BOTH modes, all four actors
+  verified with active recorded poses. Both state sequences and scores
+  exactly equal; only Arcade has the visible heat trail and glass effect.
+  [Matched game frames](basketball-production-review/README.md).
+- [x] Actual 390×844 desktop Chromium preview in both modes switches TV view
+  and back. Arcade virtual grid was 195×422 (realistic native resolution);
+  representative tableau 2v2 scene triangles 110,272 arcade and 250,572
+  realistic, before projection; not a frame-rate metric or phone result.
+- [x] Synthetic printed QR run verified AR camera background and virtual
+  overlay independent from each other, anchor retained; multiplayer relay
+  test verified 5v5 setup, guest readiness, remote movement, reconnect,
+  rematch and shared scale. All five suite games launch; arcade framebuffer,
+  HUD and effects reset before launching Crashout in the same room.
+- [x] Actual browser audio loads the revised 61.747-second stereo bank and
+  14.05-second stereo bed in both modes, plays actual samples and disposes
+  cleanly; targeted 7 audio tests and the 63-game suite passed.
+- [ ] Jared's final art/audio/playability approval and physical device
+  performance; actual sustained iPhone frame rate and two-person AR are
+  not verified by these browser tests. Continue higher-end art and authored
+  interaction work if needed; do not label it completed AAA fidelity.
+
+Final integrated validation at production branch commit `4ed140e`:
+`npm test` = 6 relay + 63 game + 24 AR = **93 passing**; final
+`basketballSound.mjs` checked actual stereo sampled playback in both modes.
+See PR [#23](https://github.com/AllBallBearings/ttop-party/pull/23) for review;
+no direct main merge or physical-phone benchmark performed by the agent.
+
+
+### Arena bowl follow-up to Jared's listening review
+
+Jared approved the stronger court Foley and general mix, but noted that the
+audience sounded like a large crowded room rather than an arena.
+
+- [x] Preserve the exact accepted stereo court Foley bank. Replace the crowd
+  atmosphere with six diffuse seating sectors from licensed real stadium
+  recordings, independent pressure loop, distinct mode-specific scoring,
+  dunk, missed-shot and defensive reactions, and venue-scale reflections.
+- [x] Document provenance, reference design research, and reproducible offline
+  generation in the [audio README](../public/assets/tabletop-basketball/audio/README.md).
+- [ ] Final subjective comparison with reference video audio and physical
+  phone speakers. Reference webpages and creator/design interviews were
+  researched; video audio was not directly audibly auditioned by the agent.

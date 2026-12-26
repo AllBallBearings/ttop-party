@@ -1,3 +1,4 @@
+import { BasketballRetroPass } from './games/basketballRetroPass.js';
 // AR layer for the tabletop suite, built on the Plinth library
 // (public/lib/plinth). Keeps the interface app.js expects:
 //   boardRoot, update(dt), startCamera(), toggleMode(), setLocked(),
@@ -155,21 +156,29 @@ export class ARTracker {
   // Game-specific lighting preserves the other games and the physical AR pose.
   setGamePresentation(presentation) {
     this.gamePresentation = presentation;
+    if(presentation==='arcade'){
+      this.retroPass ||= new BasketballRetroPass(this.renderer);
+      this.ar.renderVirtualScene=(scene,camera,overlay)=>this.retroPass.render(scene,camera,overlay);
+    }else{
+      this.ar.renderVirtualScene=null;
+      this.retroPass?.dispose();
+      this.retroPass=null;
+    }
     const {hemi,dir,fill} = this.lights;
     const basketball = presentation === 'realistic' || presentation === 'arcade';
     const realistic = presentation === 'realistic';
-    hemi.color.set(basketball ? 0xe1e8f3 : 0xdbeafe);
-    hemi.groundColor.set(basketball ? 0x504038 : 0x334155);
-    dir.color.set(basketball ? 0xfff5e2 : 0xffffff);
-    this.lightPreset = basketball ? {hemi:realistic?.66:.84,key:realistic?2.04:1.88,fill:realistic?.40:.47} : {hemi:1.2,key:1.38,fill:0};
+    hemi.color.set(basketball ? (realistic?0xe4ebff:0xffead3) : 0xdbeafe);
+    hemi.groundColor.set(basketball ? (realistic?0x4a3e39:0x20164e) : 0x334155);
+    dir.color.set(basketball ? (realistic?0xfff3e3:0xffeba1) : 0xffffff);
+    this.lightPreset = basketball ? {hemi:realistic?.55:.79,key:realistic?2.45:1.90,fill:realistic?.34:.54} : {hemi:1.2,key:1.38,fill:0};
     dir.position.set(basketball?7:9, basketball?13:19, basketball?4:10);
     dir.shadow.normalBias = basketball ? .026 : 0;
     dir.shadow.bias = basketball ? -.0001 : 0;
     dir.shadow.radius = basketball ? 2.5 : 1;
     this._applyGameLights(1);
     if(basketball){
-      this.previewAngle = window.innerWidth > window.innerHeight ? 1.14 : .18;
-      this.previewPitch = .64;
+      this.previewAngle = window.innerWidth > window.innerHeight ? (realistic?1.14:1.40) : .12;
+      this.previewPitch = realistic?.64:.53;
     }
   }
 
@@ -472,14 +481,15 @@ export class ARTracker {
       // Preview renders the board at game-unit scale around the origin.
       this.boardRoot.scale.setScalar(this.boardScale);
       this.renderer.setRenderTarget(null);
-      this.renderer.setClearColor(previewView?.sky ?? (this.gamePresentation ? 0x11121b : 0x0b1220), 1);
+      this.renderer.setClearColor(previewView?.sky ?? (this.gamePresentation==='arcade'?0x09051e:this.gamePresentation?0x10131d:0x0b1220), 1);
       this.renderer.clear();
       const fog = this.scene.fog;
       if (previewView?.fog) {
         this.scene.fog = previewView.fog.clone();
         this.scene.fog.density /= this.boardScale;
       }
-      this.renderer.render(this.scene, this.previewCamera);
+      if(this.retroPass)this.retroPass.render(this.scene,this.previewCamera,false);
+      else this.renderer.render(this.scene, this.previewCamera);
       this.scene.fog = fog;
       return;
     }

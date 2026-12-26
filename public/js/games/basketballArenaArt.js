@@ -86,11 +86,20 @@ function centerEmblem(c,x,y,w,team,theme,real){
  c.fillStyle=team.color;c.beginPath();c.arc(0,0,r,0,TAU);c.fill();c.lineWidth=real?4:7;c.strokeStyle=team.accent;c.stroke();
  // Distinct geometric fictional franchise wordmark + graphic.
  c.fillStyle=team.accent;c.strokeStyle=team.accent;c.lineWidth=w*.012;c.lineCap='round';c.lineJoin='round';
- if(team.id==='toros'){c.beginPath();c.moveTo(-r*.72,-r*.4);c.quadraticCurveTo(-r*.2,-r*.08,0,r*.42);c.quadraticCurveTo(r*.2,-r*.08,r*.72,-r*.4);c.lineTo(r*.37,r*.02);c.lineTo(0,r*.68);c.lineTo(-r*.37,r*.02);c.closePath();c.fill();}
+ if(team.id==='toros'){
+  // Original angular horned shield (not a copy of a real team emblem).
+  c.beginPath();c.moveTo(-r*.18,r*.48);c.lineTo(0,r*.64);c.lineTo(r*.18,r*.48);c.lineTo(r*.39,.02*r);
+  c.bezierCurveTo(r*.83,-r*.06,r*.90,-r*.47,r*.71,-r*.61);c.bezierCurveTo(r*.78,-r*.28,r*.49,-r*.30,r*.30,-r*.24);
+  c.lineTo(r*.18,-r*.45);c.lineTo(-r*.18,-r*.45);c.lineTo(-r*.30,-r*.24);
+  c.bezierCurveTo(-r*.49,-r*.30,-r*.78,-r*.28,-r*.71,-r*.61);c.bezierCurveTo(-r*.90,-r*.47,-r*.83,-r*.06,-r*.39,.02*r);c.closePath();c.fill();
+  c.fillStyle=team.color;c.beginPath();c.moveTo(-r*.31,-r*.08);c.lineTo(-r*.07,.02*r);c.lineTo(-r*.23,r*.14);c.closePath();c.fill();
+  c.beginPath();c.moveTo(r*.31,-r*.08);c.lineTo(r*.07,.02*r);c.lineTo(r*.23,r*.14);c.closePath();c.fill();
+  c.fillRect(-r*.085,r*.39,r*.17,r*.055);
+ }
  else if(team.id==='quasars'){c.beginPath();c.ellipse(0,0,r*.75,r*.24,-.5,0,TAU);c.stroke();c.beginPath();c.arc(0,0,r*.25,0,TAU);c.fill();}
  else if(team.id==='spectres'){c.beginPath();c.moveTo(-r*.55,r*.41);c.quadraticCurveTo(-r*.7,-r*.55,0,-r*.55);c.quadraticCurveTo(r*.7,-r*.55,r*.55,r*.41);c.lineTo(r*.27,r*.12);c.lineTo(0,r*.42);c.lineTo(-r*.27,r*.12);c.closePath();c.stroke();}
  else for(let i=-1;i<=1;i++){c.beginPath();c.moveTo(-r*.62,i*r*.22);c.bezierCurveTo(-r*.25,i*r*.22-r*.28,r*.25,i*r*.22+r*.28,r*.62,i*r*.22);c.stroke();}
- c.font='900 '+Math.round(w*.014)+'px sans-serif';c.textAlign='center';c.fillText(team.name.split(' ').at(-1).toUpperCase(),0,-r*.72);
+ c.fillStyle=team.accent;c.font='900 '+Math.round(w*.017)+'px sans-serif';c.textAlign='center';c.fillText(team.name.toUpperCase(),0,-r*.70);
  c.restore();
 }
 export function makeCourtMap({width,depth,hoopZ,three,teams,real}) {
@@ -101,7 +110,7 @@ export function makeCourtMap({width,depth,hoopZ,three,teams,real}) {
   const sx=W/width,sz=H/depth,X=x=>(x+width/2)*sx,Z=z=>(z+depth/2)*sz;
   // Painted court paint, away / home color keys, sidelines and original baseline graphics.
   for(const side of [-1,1]){
-   const team=teams[side===1?0:1],base=Z(side*depth/2),ft=Z(side*(hoopZ-3.1)),top=Math.min(base,ft),height=Math.abs(base-ft);
+   const team=real?teams[0]:teams[side===1?0:1],base=Z(side*depth/2),ft=Z(side*(hoopZ-3.1)),top=Math.min(base,ft),height=Math.abs(base-ft);
    c.fillStyle=team.color;c.globalAlpha=.96;c.fillRect(X(-1.8),top,sx*3.6,height);c.globalAlpha=1;
    c.strokeStyle=team.accent;c.lineWidth=7;c.strokeRect(X(-1.8),top,sx*3.6,height);
    c.fillStyle=theme.dark;c.fillRect(0,side<0?0:H-46,W,46);
@@ -112,7 +121,7 @@ export function makeCourtMap({width,depth,hoopZ,three,teams,real}) {
   c.beginPath();c.moveTo(12,H/2);c.lineTo(W-12,H/2);c.stroke();
   arc(c,W/2,H/2,sx*1.47,sz*1.47,0,TAU);
   for(const side of [-1,1]){
-   const team=teams[side===1?0:1],ft=side*(hoopZ-3.1),base=side*depth/2;
+   const team=real?teams[0]:teams[side===1?0:1],ft=side*(hoopZ-3.1),base=side*depth/2;
    c.strokeStyle=real?'#332c27':'#fff9e6';c.lineWidth=real?5:6.5;
    arc(c,X(0),Z(side*hoopZ),sx*three,sz*three,side===1?Math.PI:0,side===1?TAU:Math.PI);
    for(const xx of [-three,three]) {c.beginPath();c.moveTo(X(xx),Z(side*hoopZ));c.lineTo(X(xx),Z(base-side*.35));c.stroke();}
@@ -128,7 +137,11 @@ export function makeCourtMap({width,depth,hoopZ,three,teams,real}) {
  });
 }
 function courtMaterial(map,reflection,real) {
- return new THREE.MeshPhysicalMaterial({map,color:0xffffff,roughness:real?.40:.37,metalness:0,envMap:reflection,envMapIntensity:real?.58:.42,clearcoat:real?.67:.61,clearcoatRoughness:real?.36:.34});
+ const wear=texture(256,384,(c,w,h)=>{const rnd=random(2183);c.fillStyle='#a9a9a9';c.fillRect(0,0,w,h);
+  for(let x=0;x<w;x+=4){c.fillStyle=rgb([172,172,172],(rnd()-.5)*22);c.fillRect(x,0,4,h);}
+  for(let i=0;i<2400;i++){const tone=130+Math.floor(rnd()*90);c.fillStyle='rgba('+tone+','+tone+','+tone+',.19)';c.fillRect(rnd()*w,rnd()*h,1,1+rnd()*3);}
+ },false);
+ return new THREE.MeshPhysicalMaterial({map,color:0xffffff,roughness:.67,roughnessMap:wear,metalness:0,envMap:reflection,envMapIntensity:.51,clearcoat:.56,clearcoatRoughness:.31});
 }
 function signMap(text,sub,color,background,emissive=false) {
  return texture(768,144,(c,w,h)=>{
@@ -167,6 +180,7 @@ export function buildArena(parent,config,real){
   signage(parent,fascia,w-2.1,.48,0,.30,s*(d/2+.955),s>0?Math.PI:0);
  }
  buildSeating(parent,w,d,team,theme,real);
+ if(real)buildCourtsideDetails(parent,w,d,team,theme);
  // The taller upper bowl is visible exclusively in optional non-AR broadcast
  // view, never in the physical coffee-table or top-down preview.
  const grandstand=new THREE.Group();grandstand.visible=false;parent.add(grandstand);
@@ -174,9 +188,9 @@ export function buildArena(parent,config,real){
  const clocks=[];for(const s of [-1,1])clocks.push(buildHoop(parent,s,hoopZ,rimY,team,real,reflection));
  return {floor,reflection,clocks,grandstand};
 }
-function buildHoop(parent,side,zAbs,y,team,real,reflection) {
+export function buildHoop(parent,side,zAbs,y,team,real,reflection) {
  const z=zAbs*side,behind=z+side*1.15,bb=z+side*.37;
- const dark=mat('#242a31',.53),steel=mat('#323b45',.36,.76);steel.envMap=reflection;steel.envMapIntensity=.6;
+ const dark=mat(real?'#242a31':'#19246c',.53),steel=mat(real?'#323b45':'#4564bc',real?.36:.65,real?.76:.12);steel.envMap=reflection;steel.envMapIntensity=.6;
  const orange=mat('#ed4b19',.35,.45);orange.envMap=reflection;
  const pad=mat(team.color,.87),white=mat('#f5f6ef',.68);
  // Heavy padded wheeled base, angled arm and actual structural braces.
@@ -186,8 +200,8 @@ function buildHoop(parent,side,zAbs,y,team,real,reflection) {
  cylinderBetween(parent,steel,[0,.45,behind+side*.13],[0,y+.23,behind+side*.22],.085,12);
  cylinderBetween(parent,steel,[0,y+.25,behind+side*.22],[0,y+.25,bb+side*.06],.085,12);
  cylinderBetween(parent,steel,[0,1.37,behind+side*.15],[0,y+.25,bb+side*.21],.045,10);
- const glass=new THREE.MeshPhysicalMaterial({color:'#cce2ec',transparent:true,opacity:.20,roughness:.14,metalness:.04,envMap:reflection,envMapIntensity:.8,side:THREE.DoubleSide,depthWrite:false});
- box(parent,glass,0,y+.25,bb,1.84,.96,.045).castShadow=false;
+ const glass=new THREE.MeshPhysicalMaterial({color:real?'#cce2ec':'#89b8fa',transparent:true,opacity:real?.20:.41,roughness:real?.14:.33,metalness:.04,envMap:reflection,envMapIntensity:.8,side:THREE.DoubleSide,depthWrite:false});
+ const boardGlass=box(parent,glass,0,y+.25,bb,1.84,.96,.045);boardGlass.castShadow=false;
  // white backboard outlines, square, padding.
  const front=bb-side*.029,strip=.032;
  for(const x of [-.92,.92])box(parent,white,x,y+.25,front,strip,.96,.016);
@@ -196,16 +210,27 @@ function buildHoop(parent,side,zAbs,y,team,real,reflection) {
  box(parent,white,0,y+.39,front,.6,strip,.016);box(parent,white,0,y-.03,front,.6,strip,.016);
  box(parent,pad,0,y-.247,bb,1.86,.075,.10);
  box(parent,orange,0,y,bb-side*.07,.22,.13,.19);
- const rim=mesh(parent,new THREE.TorusGeometry(.27,.017,10,48),orange,0,y,z);rim.rotation.x=Math.PI/2;
+ const netRig=new THREE.Group();netRig.position.set(0,y,z);parent.add(netRig);
+ const rim=mesh(netRig,new THREE.TorusGeometry(.27,real?.017:.024,10,48),orange,0,0,0);rim.rotation.x=Math.PI/2;
  // A diamond net, three staggered rings, open bottom; no thick toy-like cords.
- const netMat=mat('#fff9e9',.94);
+ const netMat=mat('#fff9e9',.94),strands=[];
  for(let j=0;j<12;j++){
   const a=j*TAU/12;
   for(const twist of [-1,1]){
-   const pts=[];for(let k=0;k<4;k++){const ratio=k/3,r=.26-.087*ratio,angle=a+twist*k*TAU/24;pts.push([Math.cos(angle)*r,y-.34*ratio,z+Math.sin(angle)*r]);}
-   tube(parent,netMat,pts,.0055,4).castShadow=false;
+   const pts=[];for(let k=0;k<4;k++){const ratio=k/3,r=.26-.087*ratio,angle=a+twist*k*TAU/24;pts.push([Math.cos(angle)*r,-.34*ratio,Math.sin(angle)*r]);}
+   const strand=tube(netRig,netMat,pts,real?.0055:.008,4);strand.castShadow=false;strands.push(strand);
   }
  }
+ // Batch the net's moving pieces into a single mesh, retaining the rim pivot.
+ const flatGeos=strands.map(o=>o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()),ng=new THREE.BufferGeometry();
+ for(const attr of ['position','normal','uv']){
+  const size=flatGeos.reduce((sum,g)=>sum+g.attributes[attr].array.length,0),buffer=new Float32Array(size);let start=0;
+  for(const g of flatGeos){buffer.set(g.attributes[attr].array,start);start+=g.attributes[attr].array.length;}
+  ng.setAttribute(attr,new THREE.BufferAttribute(buffer,attr==='uv'?2:3));
+ }
+ for(const g of flatGeos)g.dispose();
+ for(const o of strands){netRig.remove(o);o.geometry.dispose();}
+ const netMesh=new THREE.Mesh(ng,netMat);netMesh.receiveShadow=true;netMesh.castShadow=false;netRig.add(netMesh);
  // A genuine shot-clock face, drawn live in-place with readable seven-segment figures.
  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
  const clockMap=new THREE.CanvasTexture(canvas);clockMap.colorSpace=THREE.SRGBColorSpace;
@@ -217,7 +242,54 @@ function buildHoop(parent,side,zAbs,y,team,real,reflection) {
   const n=Math.max(0,Math.ceil(value));if(n===old)return;old=n;clockCtx.fillStyle='#101219';clockCtx.fillRect(0,0,256,128);
   clockCtx.textAlign='center';clockCtx.textBaseline='middle';clockCtx.font='900 96px monospace';clockCtx.fillStyle='#37231a';clockCtx.fillText('88',128,65);clockCtx.fillStyle=n<=5?'#ff5348':'#ffbd52';clockCtx.shadowColor=clockCtx.fillStyle;clockCtx.shadowBlur=8;clockCtx.fillText(String(n).padStart(2,'0'),128,65);clockCtx.shadowBlur=0;clockMap.needsUpdate=true;
  };update(24);
- return {update};
+ let bump=0,breakTime=0,amplitude=0;
+ const impact=(power=1,shatter=false)=>{
+  amplitude=Math.max(amplitude,Math.min(2,Math.max(0,power)));bump=.70;
+  if(shatter&&!real){breakTime=1.05;boardGlass.visible=false;}
+ };
+ const animate=dt=>{
+  if(bump>0){bump=Math.max(0,bump-dt);const t=.7-bump,envelope=Math.exp(-t*6.5)*amplitude,osc=Math.sin(t*39);netRig.rotation.x=osc*envelope*.075;netRig.rotation.z=Math.sin(t*31)*envelope*.035;netRig.scale.y=1+Math.sin(t*25)*envelope*.19;netRig.position.y=y+osc*envelope*.015;}
+  else{netRig.rotation.set(0,0,0);netRig.scale.y=1;netRig.position.y=y;}
+  if(breakTime>0){breakTime-=dt;if(breakTime<=0)boardGlass.visible=true;}
+ };
+ return {update,impact,animate,position:new THREE.Vector3(0,y,z),glassPosition:new THREE.Vector3(0,y+.25,bb)};
+}
+function buildCourtsideDetails(parent,w,d,team,theme){
+ const dark=mat('#171c23',.58),metal=mat('#5f6671',.35,.55),leather=mat('#242b35',.78),white=mat('#f8f3eb',.70),powder=mat('#9fb7c4',.74);
+ // Slim scorer's desks with actual monitors and original signage. The low
+ // dimensions leave visibility across the physical table.
+ const monitor=mat('#121722',.32),screen=new THREE.MeshBasicMaterial({color:'#9fc4e1'});
+ const deskSign=signMap('TBL LIVE','COURTSIDE STATS','#edf2f6',theme.dark,true);
+ for(const side of [-1,1]){
+  const x=side*(w/2+.70);
+  box(parent,dark,x,.26,0,.56,.48,2.28);
+  box(parent,leather,x,.525,0,.66,.075,2.39);
+  signage(parent,deskSign,2.22,.39,x-side*.295,.255,0,side*-Math.PI/2);
+  for(const z of [-.85,0,.85]){
+   box(parent,metal,x,.57,z,.20,.04,.26);
+   box(parent,monitor,x+side*.045,.69,z,.075,.22,.32);
+   const m=box(parent,screen,x-side*.002,.69,z,.016,.17,.275);m.castShadow=false;
+  }
+  // Padded team benches and cloth / squeeze bottles.
+  for(const z of [-2.9,2.9]){
+   box(parent,metal,x,.12,z,.28,.23,1.54);
+   box(parent,leather,x,.28,z,.39,.09,1.69);
+   box(parent,leather,x+side*.16,.47,z,.08,.33,1.69);
+   const towel=box(parent,white,x-side*.07,.337,z-.54,.24,.027,.30);towel.rotation.y=side*.14;
+   for(let k=0;k<3;k++){
+    const b=mesh(parent,new THREE.CylinderGeometry(.039,.047,.14,10),powder,x-side*.055,.40,z+.20+k*.13);
+    mesh(parent,new THREE.CylinderGeometry(.035,.035,.025,10),mat(team.color,.6),b.position.x,.482,b.position.z);
+   }
+  }
+ }
+ // Broadcast camera tripods behind each baseline at either side of hoop.
+ for(const side of [-1,1])for(const x of [-3.9,3.9]){
+  const z=side*(d/2+.67),y=.74;
+  for(let i=0;i<3;i++){const a=i*TAU/3;cylinderBetween(parent,metal,[x,.06,z+Math.sin(a)*.23],[x+Math.cos(a)*.025,y-.13,z],.017,6);}
+  mesh(parent,new THREE.BoxGeometry(.39,.20,.21),dark,x,y,z);
+  const lens=mesh(parent,new THREE.CylinderGeometry(.084,.071,.18,12),monitor,x,y,z-side*.19);lens.rotation.x=Math.PI/2;
+  mesh(parent,new THREE.BoxGeometry(.19,.07,.025),monitor,x,y+.145,z);
+ }
 }
 function buildSeating(parent,w,d,team,theme,real,grandstand=false){
  const rng=random(7231),tier=[],seats=[],backs=[],metal=[],shirts=[],heads=[],hair=[],pants=[],shoes=[],arms=[],shirtCol=[],headCol=[],hairCol=[],pantCol=[],shoeCol=[],armCol=[],portraits=Array.from({length:8},()=>[]);
@@ -255,6 +327,18 @@ function buildSeating(parent,w,d,team,theme,real,grandstand=false){
    for(let x=-w/2+.1;x<w/2;x+=.36){if((!grandstand&&Math.abs(x)<1.13)||Math.abs(x-4)<.33||Math.abs(x+4)<.33)continue;seatAt(x,y,z,angle);}
   }
  }
+ if(grandstand){
+  // Radial corner sectors connect the end and side bowls with angled
+  // spectator rows. Leave an aisle at the very corner, rather than black void.
+  for(const side of [-1,1])for(let row=3;row<7;row++){
+   const radius=1.5+row*.43,y=.13+row*.29;
+   for(let angle=.18;angle<1.42;angle+=.105){
+    const x=-w/2-radius*Math.cos(angle),z=side*(d/2+radius*Math.sin(angle)),a=Math.atan2(Math.cos(angle),-side*Math.sin(angle));
+    tier.push([x,y-.11,z,.43,.22,.40,0,a]);
+    if(Math.abs(angle-.78)>.12)seatAt(x,y,z,a);
+   }
+  }
+ }
  inst(parent,new THREE.BoxGeometry(1,1,1),mat('#25252c'),tier);
  inst(parent,new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:theme.seat}),seats);
  inst(parent,new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:theme.seat}),backs);
@@ -286,10 +370,17 @@ function buildSeating(parent,w,d,team,theme,real,grandstand=false){
   box(parent,trim,-w/2-5.32,3.45,0,.17,.58,d+2.0);
   const map=signMap(theme.arena,theme.city+'  •  BASKETBALL LEAGUE',theme.trim,theme.dark,true);
   signage(parent,map,d-1,0.51,-w/2-5.22,3.45,0,Math.PI/2);
+  // Actual public-domain distant crowd photography, not a repeated generated
+  // closeup. This is an upper-concourse texture above the 3D seated bowl; its
+  // faces are unidentifiable and there are no players, logos or signage.
+  const upperMap=new THREE.TextureLoader().load(new URL('../../assets/tabletop-basketball/distant-crowd.webp',import.meta.url).href);
+  upperMap.colorSpace=THREE.SRGBColorSpace;upperMap.wrapS=THREE.RepeatWrapping;upperMap.repeat.x=2;
+  signage(parent,upperMap,d+1.3,1.10,-w/2-5.32,4.04,0,Math.PI/2);
   for(const s of [-1,1]){
    box(parent,wall,0,1.78,s*(d/2+4.55),w+6.6,4.2,.25);
    box(parent,trim,0,2.94,s*(d/2+4.39),w+6.6,.54,.16);
    signage(parent,map,w+2.6,.45,0,2.94,s*(d/2+4.28),s>0?Math.PI:0);
+   signage(parent,upperMap,w+6.1,.82,0,3.58,s*(d/2+4.37),s>0?Math.PI:0);
   }
   return;
  }

@@ -8,7 +8,7 @@ let browser;
 const title='Trademarked Basketball League Live Jam Dos Mil Veintisiete';
 try {
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']});
- for(const [mode,teamSize,viewport] of [['realistic',5,{width:1280,height:800}],['arcade',2,{width:1280,height:800}],['realistic',2,{width:390,height:844}]]){
+ for(const [mode,teamSize,viewport] of [['realistic',5,{width:1280,height:800}],['arcade',2,{width:1280,height:800}],['realistic',2,{width:390,height:844}],['arcade',2,{width:390,height:844}]].filter(([, ,v])=>process.env.BASKETBALL_ART_ONLY==='portrait'?v.width<v.height:process.env.BASKETBALL_ART_ONLY==='landscape'?v.width>v.height:true)){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -23,8 +23,8 @@ try {
   await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n;},18*teamSize,{timeout:60000});
   const camera=page.locator('.basketball-camera-option');await camera.waitFor();
   assert.equal(await camera.textContent(),'TV CAM');
-  const collect=()=>page.evaluate(()=>{const t=window.__tabletop.arTracker;return {calls:t.renderer.info.render.calls,triangles:t.renderer.info.render.triangles,eye:t.previewCamera.position.toArray(),light:t.gamePresentation};});
-  const before=await collect();
+  const collect=()=>page.evaluate(()=>{const t=window.__tabletop.arTracker;const stats=t.retroPass?.lastSceneStats??t.renderer.info.render;return {calls:stats.calls,triangles:stats.triangles,pixelGrid:t.retroPass?[stats.width,stats.height]:null,eye:t.previewCamera.position.toArray(),light:t.gamePresentation};});
+  const before=await collect();if(mode==='arcade'){assert.ok(before.pixelGrid[0]<viewport.width);assert.ok(before.triangles>10000);}else assert.equal(before.pixelGrid,null);
   await camera.click();await page.waitForFunction(()=>document.querySelector('.basketball-camera-option').textContent==='TABLE');
   await page.waitForTimeout(1100);
   const broadcast=await collect();assert.ok(Math.abs(broadcast.eye[0]-before.eye[0])>.2 || Math.abs(broadcast.eye[2]-before.eye[2])>.2);

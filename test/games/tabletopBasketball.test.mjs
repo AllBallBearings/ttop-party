@@ -89,3 +89,17 @@ test('body spacing and padded basket support clearance keep athletes out of over
   const a=e.players[i],b=e.players[j];assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.58);
  }
 });
+test('shot and pass gather retain the ball, emit on measured release, and remain presentation independent',()=>{
+ for(const rules of ['arcade','simulation'])for(const presentation of ['arcade','realistic']){
+  const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>0,{teamSize:2,rules,presentation});const p=e.players[0];p.x=0;p.z=4;e._give(p);e._shoot(p,.67);
+  assert.equal(e.ball.owner,p.id);assert.ok(e.ball.gatherRemaining>0);assert.equal(p.actionRelease,e.ball.gatherDuration);assert.equal(p.actionTime,p.actionDuration);
+  const initialY=e.ball.y,release=e.ball.releaseY;let steps=0;
+  while(e.ball.owner&&steps++<50)e.tick(1/60);
+  assert.equal(e.ball.owner,null);assert.equal(e.ball.mode,'shot');assert.equal(e.ball.arcTime,0);assert.equal(e.event.type,'shot');assert.ok(e.ball.from.y>initialY);assert.ok(Math.abs(e.ball.from.y-release)<.001);
+  // A separately initialized team retains ownership until a chest pass release.
+  const f=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>0,{teamSize:2,rules,presentation});const q=f.players[0];
+  f.handleInput('host',{action:'pass'});assert.equal(f.ball.owner,q.id);let ticks=0;
+  while(f.ball.owner===q.id&&ticks++<50)f.tick(1/60);
+  assert.equal(f.ball.owner,null);assert.equal(f.event.type,'pass');assert.equal(f.ball.arcTime,0);assert.ok(f.ball.from.y>1.2);
+ }
+});

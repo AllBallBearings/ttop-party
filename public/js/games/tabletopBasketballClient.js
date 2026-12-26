@@ -2,6 +2,9 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { sound } from '../audio.js';
 import {prepareAthlete,athleteReady,createAthleteRig,animateAthlete,disposeAthleteRig} from './basketballAthleteRig.js';
 import {buildArena,makeBasketballMaterial} from './basketballArenaArt.js';
+import {buildArcadeArena} from './basketballArcadeArena.js';
+import {BasketballImpactFX} from './basketballImpactFX.js';
+import {BasketballArcadeHud} from './basketballArcadeHud.js';
 import {BasketballAudio} from './basketballAudio.js';
 
 const PI=Math.PI;
@@ -76,19 +79,15 @@ function avatar(root,character,team,real,big){
 }
 export class TabletopBasketballClient{
  constructor(boardRoot,config,selfPlayerId,context={}){
-  this.boardRoot=boardRoot;this.config=config;this.selfPlayerId=selfPlayerId;this.context=context;this.group=group(boardRoot);this.real=config.presentation==='realistic';this.audio=new BasketballAudio({arcade:!this.real});prepareAthlete();this.preferredPreviewDist=window.innerHeight>window.innerWidth?31:24;this.preferredPreviewLookAtY=.15;this.avatars=new Map();this.lastEvent=null;this.fx=[];this.controlLabels={jump:'JUKE',shoot:'SHOOT',jumpIcon:'↻',shootIcon:'🏀',badge:''};this.clock=0;
-  this._court();this._controls();
+  this.boardRoot=boardRoot;this.config=config;this.selfPlayerId=selfPlayerId;this.context=context;this.group=group(boardRoot);this.real=config.presentation==='realistic';this.audio=new BasketballAudio({arcade:!this.real});prepareAthlete();this.preferredPreviewDist=window.innerHeight>window.innerWidth?31:24;this.preferredPreviewLookAtY=.15;this.avatars=new Map();this.controlLabels={jump:'JUKE',shoot:'SHOOT',jumpIcon:'↻',shootIcon:'🏀',badge:''};this.clock=0;
+  this._court();this._controls();this.impactFX=new BasketballImpactFX(this.group,this.config,this.real,this.audio);if(!this.real)this.arcadeHud=new BasketballArcadeHud(this.config,this.selfPlayerId);
   this.ball=mesh(this.group,new THREE.SphereGeometry(.15,32,24),makeBasketballMaterial(this.real,this.arena.reflection));
   const ballShadowMap=tex(64,64,(c,w,h)=>{const g=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);g.addColorStop(0,'rgba(0,0,0,.65)');g.addColorStop(.48,'rgba(0,0,0,.36)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,w,h);});
   this.ballShadow=mesh(this.group,new THREE.PlaneGeometry(.47,.47),new THREE.MeshBasicMaterial({map:ballShadowMap,transparent:true,depthWrite:false,opacity:.8}));this.ballShadow.castShadow=false;this.ballShadow.rotation.x=-PI/2;this.ballShadow.position.y=.018;
-  if(!this.real){
-   const glowMap=tex(64,64,(c,w,h)=>{const g=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);g.addColorStop(0,'rgba(255,240,165,.85)');g.addColorStop(.31,'rgba(255,125,25,.58)');g.addColorStop(.67,'rgba(255,50,15,.18)');g.addColorStop(1,'rgba(255,35,0,0)');c.fillStyle=g;c.fillRect(0,0,w,h);});
-   this.fireGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));this.group.add(this.fireGlow);this.fireGlow.scale.set(.9,.9,1);
-   this.ballTrail=[];for(let i=0;i<9;i++){const o=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));this.group.add(o);this.ballTrail.push(o);}
-  }
+
  }
  _court(){
-  this.arena=buildArena(this.group,this.config,this.real);
+  this.arena=this.real?buildArena(this.group,this.config,true):buildArcadeArena(this.group,this.config);
   mergeRigidMeshes(this.group);
  }
  _controls(){const el=document.createElement('div');el.style.cssText='position:fixed;z-index:30;bottom:calc(env(safe-area-inset-bottom,0px) + 122px);left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;';this.controlElement=el;el.className='basketball-extra-controls';document.body.append(el);const add=(label,action,hold=false)=>{const b=document.createElement('button');b.textContent=label;b.type='button';b.style.cssText='touch-action:none;min-height:40px;padding:6px 10px;border:1px solid #94a3b8;border-radius:10px;background:#121c2bea;color:white;font:700 11px system-ui;';b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();sound.unlock();b.setPointerCapture(e.pointerId);this.context.sendAction?.({action,active:true});});if(hold)for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{e.preventDefault();this.context.sendAction?.({action,active:false});});el.append(b);return b;};
@@ -106,26 +105,20 @@ export class TabletopBasketballClient{
   this.controlElement.style.display=me&&s.phase==='playing'&&!document.body.classList.contains('play-ui-hidden')?'flex':'none';
   this.controlLabels={jump:owns?'JUKE':'BLOCK',shoot:owns?'SHOOT':'STEAL',jumpIcon:owns?'↻':'✋',shootIcon:owns?'🏀':'⇄',armed:owns,badge:me?(owns&&me.charge>0?'RELEASE '+Math.round(me.charge*100)+'%':'TURBO '+Math.round(me.stamina*100)+'%'):'SPECTATOR'};
   for(const clock of this.arena.clocks)clock.update(s.shotClock);
-  this.audio.update(s);if(s.event?.id!==this.lastEvent){this.lastEvent=s.event?.id;if(s.event?.type==='score'&&!this.real)this._celebrate(s.event.team,s.event.dunk);}
+  this.arcadeHud?.update(s);this.audio.update(s);this.impactFX.handleEvent(s,this.arena.clocks);
  }
  getHudPlayers(s){const mm=Math.floor(s.clock/60),ss=String(Math.ceil(s.clock)%60).padStart(2,'0');return this.config.teams.map((t,i)=>({id:'team-'+i,name:t.name+' '+s.score[i]+(i===0?' · '+mm+':'+ss:' · '+Math.ceil(s.shotClock)+'s'),color:t.color,hp:s.score[i],maxHp:this.config.scoreLimit,alive:true}));}
- update(dt){if(document.body.classList.contains('play-ui-hidden'))this.controlElement.style.visibility='hidden';else this.controlElement.style.visibility='visible';this.clock+=dt;const a=1-Math.exp(-dt*16);for(const v of this.avatars.values()){const p=v.state;if(!p)continue;v.root.position.lerp(v.target,a);let angle=p.angle-v.root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));v.root.rotation.y+=angle*a;if(v.rig){animateAthlete(v.rig,p,this.clock,this.state?.ball.owner===p.id,this.state?.possess!==p.team);continue;}const speed=Math.hypot(p.vx,p.vz),run=Math.min(1,speed/3),t=this.clock*(5+speed*.9)+p.index;let jump=0;
+ update(dt){if(document.body.classList.contains('play-ui-hidden'))this.controlElement.style.visibility='hidden';else this.controlElement.style.visibility='visible';this.clock+=dt;const a=1-Math.exp(-dt*16);for(const v of this.avatars.values()){const p=v.state;if(!p)continue;v.root.position.lerp(v.target,a);let angle=p.angle-v.root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));v.root.rotation.y+=angle*a;if(v.rig){animateAthlete(v.rig,p,this.clock,this.state?.ball.owner===p.id,this.state?.possess!==p.team,this.state?.ball);this.audio.setMotionContacts?.(p.id,!!v.rig.model?.userData?.recordedMotion);for(const f of v.rig.footContacts||[])this.audio.footContact?.(p,f.strength,f.squeak);continue;}this.audio.setMotionContacts?.(p.id,false);const speed=Math.hypot(p.vx,p.vz),run=Math.min(1,speed/3),t=this.clock*(5+speed*.9)+p.index;let jump=0;
     if(['shoot','dunk','block'].includes(p.action))jump=Math.sin(Math.min(1,p.actionTime/.5)*PI/2)*(p.action==='dunk'?.62:.28);
     v.body.position.y=jump-(this.real?.032:0)+Math.abs(Math.sin(t))*run*.025;v.body.rotation.x=-(this.real?.045:0)-run*.10;v.body.rotation.z=p.action==='juke'||p.action==='spin'?Math.sin(this.clock*16)*.2:0;
     for(let j=0;j<2;j++){const sign=j?-1:1,swing=Math.sin(t)*sign*run;v.legs[j].hip.rotation.x=swing*.52-(this.real?.13:.05);v.legs[j].knee.rotation.x=Math.max(0,-swing)*.55+(this.real?.19:.05);v.arms[j].shoulder.rotation.x=-swing*.44-.15;v.arms[j].shoulder.rotation.z=sign*.12;v.arms[j].elbow.rotation.x=-.4;
       if(['shoot','dunk','block'].includes(p.action)){v.arms[j].shoulder.rotation.x=-2.7;v.arms[j].elbow.rotation.x=-.16;}else if(p.action==='pass'){v.arms[j].shoulder.rotation.x=-1.35;v.arms[j].elbow.rotation.x=-.15;}else if(this.state?.ball.owner===p.id&&j===0){v.arms[j].shoulder.rotation.x=-.55+Math.sin(t*2)*.2;v.arms[j].elbow.rotation.x=-.45;}
     }
    }
-   for(let j=this.fx.length-1;j>=0;j--){const fx=this.fx[j];fx.life-=dt;fx.m.position.addScaledVector(fx.v,dt);fx.v.y-=3*dt;fx.m.material.opacity=Math.max(0,fx.life/.65);if(fx.expand)fx.m.scale.multiplyScalar(1+dt*5);if(fx.life<=0){this._disposeObject(fx.m);this.fx.splice(j,1);}}
-   if(this.ballTarget){this.ball.position.lerp(this.ballTarget,Math.min(1,a*1.8));this.ball.rotation.x+=dt*4;this.ball.rotation.z+=dt*2;this.ballShadow.position.x=this.ball.position.x;this.ballShadow.position.z=this.ball.position.z;if(this.fireGlow)this._updateArcadeBall(dt);}
+   if(this.ballTarget){this.ball.position.lerp(this.ballTarget,Math.min(1,a*1.8));this.ball.rotation.x+=dt*4;this.ball.rotation.z+=dt*2;this.ballShadow.position.x=this.ball.position.x;this.ballShadow.position.z=this.ball.position.z;}
+   this.impactFX.update(dt,this.state,this.ball.position,this.avatars,this.arena.clocks);
+   this.audio.setViewYaw?.(this.context.getViewYaw?.());
    this._updateBroadcast(dt);
- }
- _updateArcadeBall(dt){
-  const b=this.state?.ball,p=this.state?.players.find(p=>p.id===b?.owner||p.id===b?.shooter),hot=(p?.heat||0)>=2,air=b?.mode==='shot'||b?.mode==='pass';
-  this.fireGlow.position.copy(this.ball.position);this.fireGlow.material.opacity=hot?.78:0;
-  this.fireGlow.scale.setScalar(.75+.12*Math.sin(this.clock*22));
-  const prev=this.ballTrail.map(o=>o.position.clone());
-  this.ballTrail.forEach((o,i)=>{const target=i?prev[i-1]:this.ball.position;const k=1-Math.exp(-dt*(i?24:37));o.position.lerp(target,k);const scale=(hot?.75:.38)*(1-i/this.ballTrail.length);o.scale.setScalar(scale);o.material.opacity=air?(hot?.65:.28)*(1-i/this.ballTrail.length):0;});
  }
  _updateBroadcast(dt){
   const preview=!!this.context.isPreview?.();if(this.cameraButton)this.cameraButton.style.display=preview?'':'none';
@@ -134,13 +127,10 @@ export class TabletopBasketballClient{
   if(!enabled){this.previewView=null;return;}
   const ball=this.ballTarget||this.ball.position,z=Math.max(-8.3,Math.min(8.3,ball.z));
   const portrait=window.innerHeight>window.innerWidth;
-  this.previewView??={eye:new THREE.Vector3(10,6,z),target:new THREE.Vector3(0,.8,z),sky:0x13141c};
-  const small=this.config.teamSize===2;const k=1-Math.exp(-dt*3.2),eye=new THREE.Vector3(portrait?13.2:small?7.8:9.3,portrait?9.9:small?3.45:4.4,(portrait?z:z*.91)+1.1);
-  this.previewView.eye.lerp(eye,k);this.previewView.target.lerp(new THREE.Vector3(Math.max(-2.7,Math.min(2.7,ball.x*.55)),.93,portrait?z:z*.91),k);
+  this.previewView??={eye:new THREE.Vector3(10,6,z),target:new THREE.Vector3(0,.8,z),sky:this.real?0x10131c:0x080518};
+  const small=this.config.teamSize===2;const k=1-Math.exp(-dt*3.2),eye=new THREE.Vector3(portrait?12.3:this.real?(small?7.8:9.3):(small?7.0:8.5),portrait?8.6:this.real?(small?3.45:4.4):(small?3.28:3.8),(portrait?z:z*.96)+(this.real?1.1:.35));
+  const shake=this.impactFX.shake;eye.y+=Math.sin(this.clock*55)*shake*.25;eye.z+=Math.sin(this.clock*47)*shake*.27;this.previewView.eye.lerp(eye,k);this.previewView.target.lerp(new THREE.Vector3(Math.max(-2.7,Math.min(2.7,ball.x*.55)),.93,portrait?z:z*.91),k);
  }
- _celebrate(team,dunk){const z=this.config.court.hoopZ*(team===0?1:-1),color=this.config.teams[team].accent;
-  if(dunk){const flare=mesh(this.group,new THREE.RingGeometry(.2,.46,32),new THREE.MeshBasicMaterial({color:'#ffc251',side:THREE.DoubleSide,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}),0,this.config.court.rimY-.10,z);flare.rotation.x=-PI/2;flare.castShadow=false;this.fx.push({m:flare,v:new THREE.Vector3(0,.6,0),life:.65,expand:true});}
-  for(let i=0;i<(dunk?18:10);i++){const theta=i*2*PI/10,m=mesh(this.group,new THREE.IcosahedronGeometry(.055,0),new THREE.MeshBasicMaterial({color,transparent:true,opacity:1,depthWrite:false}),0,this.config.court.rimY,z);this.fx.push({m,v:new THREE.Vector3(Math.cos(theta)*1.2,1+Math.sin(theta*3)*.4,Math.sin(theta)*1.2),life:.65});}}
- _disposeObject(o){o.parent?.remove(o);const materials=new Set(),geos=new Set(),textures=new Set();o.traverse(q=>{if(q.geometry)geos.add(q.geometry);for(const m of (Array.isArray(q.material)?q.material:[q.material]))if(m){materials.add(m);if(m.map)textures.add(m.map);}});for(const g of geos)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
- dispose(){this.audio.dispose();this.arena.reflection.dispose();for(const v of this.avatars.values())if(v.rig)disposeAthleteRig(v.rig);window.removeEventListener('keydown',this.keyDown);window.removeEventListener('keyup',this.keyUp);this.controlElement.remove();this.boardRoot.remove(this.group);const materials=new Set(),geos=new Set(),textures=new Set();this.group.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){materials.add(m);if(m.map)textures.add(m.map);}});for(const g of geos)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
+ _disposeObject(o){o.parent?.remove(o);const materials=new Set(),geos=new Set(),textures=new Set();o.traverse(q=>{if(q.geometry)geos.add(q.geometry);for(const m of (Array.isArray(q.material)?q.material:[q.material]))if(m){materials.add(m);if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap);if(m.normalMap)textures.add(m.normalMap);}});for(const g of geos)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
+ dispose(){this.arcadeHud?.dispose();this.impactFX.dispose();this.audio.dispose();this.arena.reflection.dispose();for(const v of this.avatars.values())if(v.rig)disposeAthleteRig(v.rig);window.removeEventListener('keydown',this.keyDown);window.removeEventListener('keyup',this.keyUp);this.controlElement.remove();this.boardRoot.remove(this.group);const materials=new Set(),geos=new Set(),textures=new Set();this.group.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){materials.add(m);if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap);if(m.normalMap)textures.add(m.normalMap);}});for(const g of geos)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
 }
