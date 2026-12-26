@@ -30,7 +30,7 @@ A separate full-court tabletop game, letting you mix **2-on-2 or 5-on-5**, **Arc
 2. The host selects **Trademarked Basketball League Live Jam Dos Mil Veintisiete** in **Game Setup**, sets team size, rules, art style, head size, teams, lineup, match duration and score cap. Guests see the host's settings and can place their board while waiting.
 3. Start the match. Use the camera-relative stick to move; on offense hold/release **SHOOT** for shot timing, **JUKE** to change direction, **PASS**, **TURBO** and **SWITCH**. Near the rim shots can become dunks; turbo passes into the lane can become alley-oops. On defense use **BLOCK**, **STEAL**, turbo and switch. 5-on-5 supports substitutions at dead ball. Keyboard: WASD/arrows, Space for juke/block, F for shoot/steal, E pass, Shift turbo, Q switch, R substitute.
 
-The first playable checkpoint includes stylized arcade players, a clad 53-bone CC0-derived realistic athlete model with animated joint poses, original team-themed courts, a dedicated scoreboard and original basketball effects. See [asset provenance and Blender rebuild](public/assets/tabletop-basketball/README.md) and the [living development plan](docs/TABLETOP_BASKETBALL_PLAN.md) for remaining art, animation, simulation and physical-device tuning. Deployment alone is not a physical AR test.
+Both art modes now use a clothed 53-bone CC0-derived anatomical athlete, with distinct PBR realistic and five-band toon arcade surfaces, tailored team kits, sneakers, name/number print and more athletic procedural joint poses. Hardwood, court paint, glass/padded hoops, live shot clocks and original arena signage/seating/crowd art are rendered in both modes. The separate **TV CAM** / **TABLE** button toggles a ball-tracking broadcast camera in camera-free 3D View only; AR still tracks the physical tabletop. Arcade presentation adds its own score bug, trail and heat/dunk effects. These are web-game assets and motion, not commercial AAA models or motion-capture. See [asset provenance and Blender rebuild](public/assets/tabletop-basketball/README.md) and the [living development plan](docs/TABLETOP_BASKETBALL_PLAN.md) for remaining art, animation, simulation and physical-device tuning. Deployment alone is not a physical AR test.
 
 ### New browser smoke tests
 
@@ -39,6 +39,7 @@ Run these with Playwright and Chromium installed, optionally setting `CHROMIUM_P
 ```bash
 node test/browser/sessionLobby.mjs     # two browser contexts, invite, options, input, rematch
 node test/browser/basketballAnchor.mjs # synthetic QR placement, shared board retained\nnode test/browser/basketballAthlete.mjs # realistic and arcade modes, asset failure fallback
+node test/browser/basketballArt.mjs     # TV/tabletop cameras; landscape + portrait, 2v2/5v5
 node test/browser/gameLaunches.mjs     # existing + new game launch regression
 node test/browser/hostRecovery.mjs    # session recovery and synthetic camera
 ```

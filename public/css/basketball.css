@@ -25,3 +25,31 @@ body.basketball-realistic .basketball-scoreboard {border-radius:4px; background:
 body.basketball-realistic .bb-team {border-radius:2px;}
 body.basketball-realistic .bb-game-event {background:#e7f2ee;color:#182320; font-size:10px;letter-spacing:.045em; }
 @media(max-width:365px) { body.tabletop-basketball-active:not(.play-ui-hidden) .basketball-scoreboard {width:calc(100vw - 108px);} .bb-team{padding:6px 3px 4px;} }
+
+/* Arcade: a vibrant sports-cabinet score panel, not the simulation broadcast bug. */
+body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard {
+  border:2px solid #f7ce77; border-radius:7px;
+  background:linear-gradient(155deg,#371b52,#101427 55%,#251334);
+  box-shadow:0 3px 0 #853b30,0 5px 20px #04050dbb,inset 0 1px #ffedbd;
+}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-team {
+  border:1px solid #f2c36999; border-radius:3px;
+  background:linear-gradient(168deg,var(--team-color),#1f2038 95%);
+}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-team-name {
+  color:#ffe1a2; font-style:italic; font-weight:1000; letter-spacing:.035em;
+}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-team-points {
+  color:#fff3c9; font-style:italic; text-shadow:2px 2px 0 #351521,0 0 9px #ffb24986;
+}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-match-clock strong {color:#ffdd83;}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-game-event {
+  background:linear-gradient(105deg,#ffb642,#ffdc6b); color:#2d1722; border:1px solid #fff0b0;
+  font-style:italic; transform:translateX(-50%) skewX(-5deg);
+}
+.basketball-camera-option[aria-pressed=true] { border-color:#fee0a1!important; color:#ffe2a4!important; }
+/* Reserve the joystick and action-button zone on narrow touch screens. */
+@media(max-width:600px) {
+  .basketball-extra-controls { bottom:calc(env(safe-area-inset-bottom,0px) + 178px)!important; gap:4px!important; }
+  .basketball-extra-controls button { padding-inline:7px!important; }
+}

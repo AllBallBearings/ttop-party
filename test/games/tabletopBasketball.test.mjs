@@ -79,3 +79,13 @@ test('selected lineups configure actual court identities and repair duplicate/in
  assert.deepEqual(e.getStaticConfig().lineupA,[5,3]);assert.equal(e.players[0].character.name,TEAMS[0].players[5].name);
  assert.deepEqual(normalizeBasketballOptions({teamSize:5,lineupA:[5]}).lineupA,[5,0,1,2,3]);
 });
+
+test('body spacing and padded basket support clearance keep athletes out of overlapping geometry',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},seeded(4),{teamSize:2});
+ for(const [i,p] of e.players.entries()){p.x=(i-1.5)*.001;p.z=9.1;p.vx=0;p.vz=0;}
+ for(let i=0;i<6;i++)e.tick(1/60);
+ for(const p of e.players){assert.ok(Math.abs(p.x)>=.85 || Math.abs(p.z)<=8.841);}
+ for(let i=0;i<e.players.length;i++)for(let j=i+1;j<e.players.length;j++){
+  const a=e.players[i],b=e.players[j];assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.58);
+ }
+});

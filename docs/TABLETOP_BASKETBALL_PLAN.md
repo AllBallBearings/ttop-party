@@ -1,5 +1,5 @@
 # TTOP Party — Tabletop 3D Basketball & Lobby Modernization
-Status: first playable review checkpoint; physical-device playtest and final polish outstanding · title **Trademarked Basketball League Live Jam Dos Mil Veintisiete** · branch `feature/tabletop-basketball` · 2026-12-26
+Status: second visual checkpoint under review; original first playable PR #21 merged; physical-device performance, art approval and final polish outstanding · title **Trademarked Basketball League Live Jam Dos Mil Veintisiete** · branch `feature/tabletop-basketball` · 2026-12-26
 
 ## Purpose and decisions
 Create a NEW game alongside Pixel Hoops 1-on-1, not a reskin or replacement. Recreate the couch-competitive delight of 1990s basketball games: short, exciting possessions, instant readable controls, arcade dunks, turbo, rivalries, spectacular finishes and an optional more faithful full-court simulation. The court and players are fully 3D on a shared physical tabletop/coffee table. Nostalgia and satisfying competition come first; parody is a layer of personality, not a gag-only game.
@@ -91,3 +91,50 @@ For every milestone: read this file, inspect `git status` and `git log -5 --onel
 - **Next human-dependent step:** review/playtest the branch on physical phones, ideally two friends at one actual table: join/name, Invite QR then printed anchor, 2v2 arcade, 5v5 realistic, switch controlled players and ball handlers, test turbo/pass/shot/defense, check board scale alignment and FPS/thermal/visibility. Iterate on feel and assets from that feedback. No real-phone results claimed. Use local `npm start` from branch for a private test, or merge intentionally only after review to deploy through existing Pages. The build is playable, not a finished NBA-quality game. Keep M6, M9 and final M10 unchecked until the remaining acceptance criteria are verified.
 
 - 2026-12-26 — User selected the full title **Trademarked Basketball League Live Jam Dos Mil Veintisiete**. Updated the catalog, lobby presentation, documentation and browser test selectors; stable `tabletop-basketball` game ID unchanged.
+
+## Visual overhaul follow-up — 2026-12-26
+
+Jared tested the deployed first playable and rejected the toy / Roblox-like art.
+The quality target is now explicit: realistic modern 3D sports-broadcast style
+(reference supplied by Jared, NBA 2K27 screenshot) and a non-pixelated 3D
+interpretation of classic NBA Jam, including substantial body silhouettes,
+organic motion, bright arcade energy and original fictional jersey/arena
+identities. Classic visual references reviewed: [1993 arcade footage/stills](https://bitvint.com/pages/nba-jam),
+[modern arcade revival screenshots](https://www.jeuxvideo.com/news/2010/00046377-nba-jam-sortira-sur-disque-sur-ps3-et-xbox-360.htm).
+References guide quality and composition only; no source logos, screenshots,
+player scans or copyrighted audio are incorporated.
+
+- [x] Both realistic and arcade modes use the rebuilt continuous clothed skinned
+  athlete (53 bones, nine primitives; 20,124 triangles per model), including
+  tailored kit trim and name/number atlas, contrasting away jerseys, original
+  sneaker loft, distinct team appearance variations, skin/fabric shading and
+  five-band arcade ramp. Player workstream checkpoint `f50e1348`.
+- [x] Retain normal and optional big-head proportions; improve ready/crouch,
+  running, dribble, pass, charge, shot and dunk pose envelopes. Four-pass body
+  separation and stanchion clearance are deterministic and independent of art.
+- [x] Rebuild arena art: narrow staggered maple grain, tournament court markings
+  and original geometric team identities, selective specular reflections,
+  padded stanchions, glass backboards, net strands, shot-clock faces, seating
+  and an original spectator atlas combined with 3D silhouettes. Basketball-only
+  lighting preset and real geometry/materials; no borrowed render assets.
+- [x] 3D-only TV/tabletop camera toggle, optional upper arena bowl, following
+  ball with closer landscape framing; physical QR anchor camera unaffected.
+  Arcade score bug, warmer court, toon characters, ball heat/trail and dunk
+  flare; realistic mode uses restrained PBR and broadcast panel.
+- [ ] Individual production-quality faces/body/hairstyles, varied tailored
+  jersey/shorts and shoe models, motion-captured or authored moves, hand/ball
+  IK, contact and richer pose transitions. **Current art remains materially
+  below NBA 2K production fidelity** even though the web scene is less toy-like.
+- [ ] On-device iPhone performance, thermal load and two-person physical AR
+  validation; compare visual feedback against the supplied reference. The
+  higher-detail broadcast grandstand is hidden in AR/tabletop mode.
+- [ ] Player approval of both visual directions and further quality iteration.
+
+Validation for this checkpoint: test unit and browser entry points, including
+`test/browser/basketballArt.mjs` for both styles, both player counts, 390 px
+portrait and 1280 px landscape viewports, optional TV camera and return to
+tabletop; `test/browser/basketballAthlete.mjs` for rig loading and both
+mode fallbacks; `test/browser/basketballAnchor.mjs` and
+`test/browser/sessionLobby.mjs` for AR/room regression. Browser tests run on
+desktop software Chromium and do not establish physical-phone frame rate.
+See `public/assets/tabletop-basketball/README.md` for source/provenance.

@@ -406,6 +406,7 @@ function handleGameStarted(msg) {
     getSurfaceAlignment: () => arTracker.anchor?.surfaceAlignment,
     getBoardScale: () => arTracker.boardScale,
   });
+  arTracker.setGamePresentation(msg.gameId === 'tabletop-basketball' ? msg.config?.presentation : null);
   arTracker.setPreviewDist(clientGame?.preferredPreviewDist || 13.5);
   arTracker.setPreviewLookAtY(clientGame?.preferredPreviewLookAtY ?? 0.4);
   const isPanda = msg.gameId === 'panda-ramen';
@@ -428,6 +429,7 @@ function handleReturnedLobby() {
   }
   if (els.eventFeed) els.eventFeed.innerHTML = '';
   currentGameId = null;
+  arTracker.setGamePresentation(null);
   arTracker.setPreviewDist(13.5);
   arTracker.setPreviewLookAtY(0.4);
   els.touchOverlay.classList.remove('panda-ramen-active');
