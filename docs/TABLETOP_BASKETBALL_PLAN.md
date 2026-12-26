@@ -285,3 +285,9 @@ Subjective phone-speaker listening approval remains open.
   performance; actual sustained iPhone frame rate and two-person AR are
   not verified by these browser tests. Continue higher-end art and authored
   interaction work if needed; do not label it completed AAA fidelity.
+
+Final integrated validation at production branch commit `4ed140e`:
+`npm test` = 6 relay + 63 game + 24 AR = **93 passing**; final
+`basketballSound.mjs` checked actual stereo sampled playback in both modes.
+See PR [#23](https://github.com/AllBallBearings/ttop-party/pull/23) for review;
+no direct main merge or physical-phone benchmark performed by the agent.
