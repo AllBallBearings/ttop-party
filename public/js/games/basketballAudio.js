@@ -75,7 +75,11 @@ export class BasketballAudio {
   this.bus=ctx.createGain();this.bus.gain.value=getBasketballVolume();
   this.comp=ctx.createDynamicsCompressor();this.comp.threshold.value=-14;this.comp.knee.value=12;this.comp.ratio.value=this.arcade?4.5:3.3;
   this.comp.attack.value=.003;this.comp.release.value=.16;
-  this.bus.connect(this.comp);this.comp.connect(ctx.destination);
+  this.bus.connect(this.comp);
+  // Leave codec/phone speaker headroom even for simultaneous full-crowd and
+  // rim impacts. The limiter catches dynamic peaks; a final trim prevents
+  // the near-full-scale transients from reaching the destination.
+  this.output=ctx.createGain();this.output.gain.value=.87;this.comp.connect(this.output);this.output.connect(ctx.destination);
   // Separate direct court, atmosphere, voice and spatial room sends with a
   // short stereo impulse. Nothing connects directly to the suite's other FX.
   this.court=ctx.createGain();this.court.gain.value=1;this.court.connect(this.bus);
@@ -183,7 +187,7 @@ export class BasketballAudio {
  _stop(v){try{v.src.onended=null;v.src.stop();}catch{}this._clean(v);}
  _court(key,level,x,z,opts={}){return this._play(key,{gain:level,x,z,rate:.92+this.random()*.16,...opts});}
  _crowd(key,level,opts={}){
-  if(key==='cheer')this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.62);
+  if(key==='cheer'){this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.62);if(this.ctx)this.lastCheerAt=this.ctx.currentTime;}
   else if(key==='gasp')this.crowdEnergy=Math.min(1.2,this.crowdEnergy+.22);
   if(this.live)this._bed(1+this.crowdEnergy*.24);
   return this._play(key,{gain:level,group:'crowd',reverb:false,priority:2,rate:.97+this.random()*.06,...opts});
@@ -214,7 +218,7 @@ export class BasketballAudio {
   const t=this.lastTime??0;if(t-this.lastSpecial<.40)return;this.lastSpecial=t;
   if(type==='shatter'){
    this._court('shatter',.67,x,z,{priority:5,rate:.95});
-   this._crowd('cheer',this.mix.cheer*1.05,{delay:.12});
+   if(this.ctx.currentTime-(this.lastCheerAt??-Infinity)>.4)this._crowd('cheer',this.mix.cheer*1.05,{delay:.12});
    this._comment(['arc_shatter'],{delay:.27,critical:true});
   }else if(type==='fire'||type==='overdrive')this._court('fire',.43,x,z,{priority:3,rate:1});
  }
@@ -363,7 +367,7 @@ export class BasketballAudio {
  _release(){
   for(const v of [...this.active])this._stop(v);
   try{this.bedSource?.stop();this.bedSource?.disconnect();this.bedGain?.disconnect();}catch{}
-  for(const n of [this.court,this.crowd,this.voices,this.reverb,this.wet,this.bus,this.comp])try{n?.disconnect();}catch{}
+  for(const n of [this.court,this.crowd,this.voices,this.reverb,this.wet,this.bus,this.comp,this.output])try{n?.disconnect();}catch{}
   this.bedSource=null;this.bedGain=null;this.reverb=null;this.wet=null;this.bank=null;this.bedBuffer=null;this.fallback.clear();
  }
  dispose(){if(this.disposed)return;this.disposed=true;this.live=false;this.motionContacts.clear();this._release();}

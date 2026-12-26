@@ -59,7 +59,7 @@ try {
     for(let i=0;i<100&&mix.bankState!=='ready';i++)await sleep(20);
     if(mix.bankState!=='ready')throw new Error('fixture bank did not load');
     const dest=mix.ctx.createMediaStreamDestination(),rec=new MediaRecorder(dest.stream,{mimeType:'audio/webm;codecs=opus',audioBitsPerSecond:96000}),chunks=[];
-    mix.comp.connect(dest);
+    mix.output.connect(dest);
     rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
     const complete=new Promise(resolve=>rec.onstop=resolve);rec.start();
     mix.live=true;mix._startBed();
