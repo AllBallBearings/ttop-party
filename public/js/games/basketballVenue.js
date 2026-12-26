@@ -91,6 +91,7 @@ export function addVenueDressing(parent, { width:w, depth:d, team, real }) {
   const p=get(team.id), box=new THREE.BoxGeometry(1,1,1);
   const dark=material(real,p.deck),metal=material(real,p.metal,.48),accent=material(real,p.trim),seat=material(real,p.seat);
   const tBase=[],tTrim=[],tSeats=[],tMetal=[],tAccent=[];
+  const crowd=[[],[],[],[]], heads=[[],[],[],[]], random=seeded(77+Object.keys(PALETTES).indexOf(team.id));
   // Actual rows of seats (backs and benches), modest sideline depth, aisles.
   for(const side of [-1,1]) {
     for(let j=0;j<3;j++) {
@@ -99,6 +100,12 @@ export function addVenueDressing(parent, { width:w, depth:d, team, real }) {
       for(let z=-d/2+.75;z<d/2-.5;z+=.39) {
         if(Math.abs(z)<.48||Math.abs(z-4)<.31||Math.abs(z+4)<.31)continue;
         tSeats.push([x,y+.15,z,.24,.09,.30],[x+side*.11,y+.24,z,.06,.25,.30]);
+        if(random()<.73){
+          const jersey=Math.floor(random()*crowd.length),skin=Math.floor(random()*heads.length);
+          const dx=side*(.008+random()*.035),zz=z+(random()-.5)*.05;
+          crowd[jersey].push([x-dx,y+.27,zz,.12,.17,.12]);
+          heads[skin].push([x-dx,y+.43,zz,.075,.088,.075]);
+        }
       }
     }
     // Repeating low railings, edge stripe, aisle steps.
@@ -140,4 +147,9 @@ export function addVenueDressing(parent, { width:w, depth:d, team, real }) {
     }
   }
   inst(parent,box,dark,tBase);inst(parent,box,metal,tMetal);inst(parent,box,accent,[...tTrim,...tAccent]);inst(parent,box,seat,tSeats);
+  const torso=new THREE.SphereGeometry(1,8,6),head=new THREE.SphereGeometry(1,8,6);
+  const jerseys=[team.color,team.accent,'#566571','#28313a'].map(v=>material(real,v));
+  const skins=['#b38360','#e1b08c','#754a32','#9b6648'].map(v=>material(real,v));
+  crowd.forEach((t,i)=>inst(parent,torso,jerseys[i],t));
+  heads.forEach((t,i)=>inst(parent,head,skins[i],t));
 }

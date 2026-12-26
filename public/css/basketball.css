@@ -1,0 +1,27 @@
+/* A real scoreboard for Rim Rivals, rather than shared health bars. */
+.basketball-scoreboard { display:none; }
+body.tabletop-basketball-active:not(.play-ui-hidden) .basketball-scoreboard {
+  position:fixed; z-index:10; top:max(10px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  display:grid; grid-template-columns:minmax(0,1fr) 1.1fr minmax(0,1fr); width:min(400px,calc(100vw - 120px));
+  color:#f9fafb; font-family:system-ui,sans-serif; font-variant-numeric:tabular-nums; gap:2px;
+  border:1px solid #d2dcdd70; padding:3px; border-radius:10px; background:#070f1bf0; box-shadow:0 8px 30px #0005;
+  pointer-events:none;
+}
+body.tabletop-basketball-active .player-hud-bar { display:none; }
+.bb-team { position:relative; padding:7px 7px 5px; background:linear-gradient(155deg,var(--team-color),#111b29); text-align:center; border-radius:6px; display:grid;gap:0; border:1px solid #ffffff38;}
+.bb-team-name { font-weight:900; font-size:clamp(8px,2.5vw,12px); letter-spacing:.025em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.bb-team-points { font-size:clamp(23px,6.2vw,34px); line-height:1.05; font-weight:950; text-shadow:0 2px 3px #0007; }
+.bb-possession { position:absolute;top:3px;right:5px; font-size:8px; opacity:0; color:#f3e596; }
+.bb-team.has-ball .bb-possession {opacity:1;}
+.bb-match-clock { display:grid; align-content:center; gap:2px;text-align:center; min-width:0; }
+.bb-match-clock small { font-size:8px; font-weight:850; letter-spacing:.09em; color:#a8c1ca; }
+.bb-match-clock strong { font-size:clamp(19px,5vw,26px);line-height:1;font-weight:900; }
+.bb-shot-clock { font-size:8px; color:#b7ced0;font-weight:850; letter-spacing:.045em; }
+.bb-shot-clock b { display:inline-block;padding:1px 4px; border-radius:3px;background:#203846;color:#fff;font-size:11px; }
+.bb-shot-clock b.urgent {background:#993228;color:#fff;}
+.bb-game-event { position:absolute; left:50%; top:calc(100% + 6px); transform:translateX(-50%);
+  padding:5px 12px;border-radius:5px;background:#b4f76b;color:#0b1b11; font-size:11px;font-weight:950;letter-spacing:.08em; white-space:nowrap;box-shadow:0 4px 12px #0006;}
+body.basketball-realistic .basketball-scoreboard {border-radius:4px; background:#121b24f5; }
+body.basketball-realistic .bb-team {border-radius:2px;}
+body.basketball-realistic .bb-game-event {background:#e7f2ee;color:#182320; font-size:10px;letter-spacing:.045em; }
+@media(max-width:365px) { body.tabletop-basketball-active:not(.play-ui-hidden) .basketball-scoreboard {width:calc(100vw - 108px);} .bb-team{padding:6px 3px 4px;} }

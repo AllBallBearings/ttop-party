@@ -82,6 +82,11 @@ try {
     && document.querySelector('[data-lineup=lineupA][data-slot="0"]').value === '5');
   assert.equal(await guest.inputValue(select('rules')), 'simulation');
   assert.equal(await guest.inputValue(select('presentation')), 'realistic');
+  await host.click('#stepTabSetup'); await guest.click('#stepTabSetup');
+  await host.locator('#scaleSlider').evaluate(el=>{el.value='1.3';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await guest.waitForFunction(()=>document.querySelector('#scaleSlider').value==='1.3');
+  assert.equal(await guest.isDisabled('#scaleSlider'),true);
+  await host.click('#stepTabGames'); await guest.click('#stepTabGames');
   if (process.env.LOBBY_SHOTS) {
     await host.locator('.lobby-card').evaluate(el => el.scrollTop = 0);
     await host.screenshot({ path: process.env.LOBBY_SHOTS + '/game-setup-mobile.png' });
@@ -92,8 +97,12 @@ try {
   await guest.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden', { state: 'attached' });
   await host.waitForSelector('#shootBtn:visible');
   await guest.waitForSelector('#shootBtn:visible');
+  await host.waitForSelector('#basketballScoreboard:visible');
+  await guest.waitForSelector('#basketballScoreboard:visible');
+  assert.equal(await host.textContent('#bbHomeScore .bb-team-name'), 'SPECTRES');
   await wait(() => snapshot?.players?.some(p => p.name === 'Guest Tester'));
   assert.equal(snapshot.players.find(p => p.team === 0 && p.index === 0).characterIndex, 5);
+  assert.equal(snapshot.tableScale,1.3);
   const seated = () => snapshot?.players?.find(p => p.name === 'Guest Tester');
   const old = { ...seated() };
   await guest.keyboard.down('ArrowRight');

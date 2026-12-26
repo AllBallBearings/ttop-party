@@ -163,6 +163,12 @@ export class HostController {
     this._broadcastHostMeta();
   }
 
+  broadcastBoardScale() {
+    if (!this.active) return;
+    this._broadcastHostMeta();
+    if (this.activeEngine && this.selectedGameId === 'tabletop-basketball') this.broadcastState();
+  }
+
   setPaused(paused) {
     this.paused = Boolean(paused);
     if (!this.paused) {
@@ -206,6 +212,7 @@ export class HostController {
       gameId: def.id,
       config: this.activeEngine.getStaticConfig(),
     };
+    if (def.id === 'tabletop-basketball') startPayload.config.tableScale = this.getBoardScale?.() ?? 1;
 
     this.onLocalGameStarted(startPayload);
     this.sendRelay({ type: 'relay_broadcast', payload: startPayload });
@@ -229,7 +236,7 @@ export class HostController {
   broadcastState() {
     if (!this.activeEngine) return;
     const state = this.activeEngine.getState();
-    if (state.gameId === 'crashout') state.tableScale = this.getBoardScale?.() ?? 1;
+    if (state.gameId === 'crashout' || state.gameId === 'tabletop-basketball') state.tableScale = this.getBoardScale?.() ?? 1;
     this.onLocalState(state);
     this.sendRelay({ type: 'relay_broadcast', payload: { type: 'game_state', state } });
   }
@@ -286,6 +293,7 @@ export class HostController {
       botDifficulty: this.botDifficulty,
       basketballOptions: this.basketballOptions,
       participantReadiness: this.participantReadiness,
+      tableScale: this.getBoardScale?.() ?? 1,
       inGame: Boolean(this.activeEngine),
       bots: this.bots,
       wins: Object.fromEntries(this.winsById.entries()),

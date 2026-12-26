@@ -241,6 +241,20 @@ function setLobbyStep(step) {
   syncBoardReadinessUi();
 }
 
+function applyHostBasketballScale(value) {
+  if (isSelfHost() || !Number.isFinite(Number(value))) return;
+  const scale = Math.max(.5, Math.min(1.8, Number(value)));
+  if (Math.abs(arTracker.boardScale - scale) > .0001) arTracker.setBoardScale(scale);
+  els.scaleSlider.value = String(scale);
+  els.scaleVal.textContent = scale.toFixed(1) + '× · host';
+}
+function syncScaleControls() {
+  const selected = currentGameId || hostMeta.selectedGameId;
+  const shared = currentGameId === 'crashout' || selected === 'tabletop-basketball';
+  els.scaleSlider.disabled = shared && !isSelfHost();
+  els.scaleVal.textContent = els.scaleSlider.disabled ? arTracker.boardScale.toFixed(1) + '× · host' : arTracker.boardScale.toFixed(1) + '×';
+}
+
 function syncBoardReadinessUi() {
   const s = lastArStatus;
   const inPreview = s.mode === 'preview';
@@ -311,8 +325,7 @@ function syncPlayUi() {
   els.placeConfirmBar.classList.toggle('hidden', !showConfirm);
   const city = currentGameId === 'crashout';
   els.citySize.classList.toggle('hidden', !city || !isSelfHost());
-  els.scaleSlider.disabled = city && !isSelfHost();
-  els.scaleVal.textContent = els.scaleSlider.disabled ? 'Set by host' : arTracker.boardScale.toFixed(1) + '×';
+  syncScaleControls();
   if (showConfirm) {
     if (clientGame) {
       const midRound = Boolean(hostController.activeEngine && hostController.activeEngine.roundTime > 0.15);
@@ -384,6 +397,7 @@ function handleGameStarted(msg) {
   }
   if (els.eventFeed) els.eventFeed.innerHTML = '';
   currentGameId = msg.gameId;
+  if (msg.gameId === 'tabletop-basketball') applyHostBasketballScale(msg.config?.tableScale);
   viewYaw = null;
   clientGame = createClientGame(msg.gameId, arTracker.boardRoot, msg.config, selfPlayerId, {
     sendAction: (extra) => sendGameAction(extra),
@@ -398,6 +412,8 @@ function handleGameStarted(msg) {
   els.touchOverlay.classList.toggle('panda-ramen-active', isPanda);
   document.body.classList.toggle('panda-ramen-active', isPanda);
   document.body.classList.toggle('tabletop-basketball-active', msg.gameId === 'tabletop-basketball');
+  document.body.classList.toggle('basketball-realistic', msg.gameId === 'tabletop-basketball' && msg.config?.presentation === 'realistic');
+  lastBasketballHudEvent = null;
   resetActionButtons();
   els.lobbyModal.classList.add('hidden');
   els.roundBanner.classList.add('hidden');
@@ -415,7 +431,7 @@ function handleReturnedLobby() {
   arTracker.setPreviewDist(13.5);
   arTracker.setPreviewLookAtY(0.4);
   els.touchOverlay.classList.remove('panda-ramen-active');
-  document.body.classList.remove('panda-ramen-active', 'tabletop-basketball-active');
+  document.body.classList.remove('panda-ramen-active', 'tabletop-basketball-active', 'basketball-realistic');
   els.roundBanner.classList.add('hidden');
   setLobbyStep('games');
   els.lobbyModal.classList.remove('hidden');
@@ -757,6 +773,8 @@ function renderLobby() {
     btn.disabled = !host;
   }
 
+  if (viewedGame?.id === 'tabletop-basketball') applyHostBasketballScale(hostMeta.tableScale);
+  syncScaleControls();
   syncBoardReadinessUi();
 
   els.rosterList.innerHTML = '';
@@ -850,14 +868,48 @@ function resetActionButtons() {
   els.shootBtn.style.boxShadow = '';
 }
 
+let lastBasketballHudEvent = null;
+function renderBasketballScoreboard(state) {
+  const teams = clientGame?.config?.teams;
+  if (!teams || !state.score) return;
+  const ids = ['bbHomeScore', 'bbAwayScore'];
+  teams.forEach((team,i)=>{
+    const el = document.getElementById(ids[i]);
+    el.style.setProperty('--team-color', team.color);
+    el.querySelector('.bb-team-name').textContent = team.name.toUpperCase();
+    el.querySelector('.bb-team-points').textContent = String(state.score[i]).padStart(2, '0');
+    el.classList.toggle('has-ball', state.possess === i && state.phase !== 'round_over');
+  });
+  const secs = Math.max(0,Math.ceil(state.clock || 0));
+  document.getElementById('bbClock').textContent = Math.floor(secs/60) + ':' + String(secs%60).padStart(2,'0');
+  document.getElementById('bbPeriod').textContent = state.phase === 'round_over' ? 'FINAL' : state.period > 1 ? 'OT ' + (state.period - 1) : 'REGULATION';
+  const shot = document.getElementById('bbShotClock');
+  shot.textContent = String(Math.max(0,Math.ceil(state.shotClock || 0))).padStart(2,'0');
+  shot.classList.toggle('urgent', state.shotClock < 5);
+  if (lastBasketballHudEvent !== state.event?.id) {
+    lastBasketballHudEvent = state.event?.id;
+    const event = state.event;
+    const eventLabel = document.getElementById('bbGameEvent');
+    const names = { dunk:'DUNK', alley_oop:'ALLEY-OOP', block:'BLOCK', steal:'STEAL', intercept:'INTERCEPTION',
+      foul:'FOUL', out_of_bounds:'OUT OF BOUNDS', turnover:'TURNOVER', score:event?.points===3?'THREE POINTS':'TWO POINTS', game_over:'FINAL' };
+    eventLabel.textContent = names[event?.type] || '';
+    eventLabel.classList.toggle('hidden', !eventLabel.textContent);
+    eventLabel._shownAt = performance.now();
+  }
+  const eventLabel = document.getElementById('bbGameEvent');
+  if (performance.now() - (eventLabel._shownAt || 0) > 1600) eventLabel.classList.add('hidden');
+}
+
 function handleGameState(state) {
   if (!clientGame || state.gameId !== currentGameId) return;
+  if (state.gameId === 'tabletop-basketball') applyHostBasketballScale(state.tableScale);
   clientGame.applyState(state);
 
   // Games can supply their own HUD rows and button labels.
   if (clientGame.getHudPlayers) {
     const rows = clientGame.getHudPlayers(state);
-    if (rows) renderHudPlayers(rows);
+    if (state.gameId === 'tabletop-basketball') renderBasketballScoreboard(state);
+    else if (rows) renderHudPlayers(rows);
     const labels = clientGame.controlLabels || {};
     const icons = { JUKE: '💨', BLOCK: '✋', SHOOT: '🏀', STEAL: '🫳' };
     setActionButton(els.jumpBtn, labels.jumpIcon || icons[labels.jump] || '·', labels.jump || '');
@@ -1472,6 +1524,7 @@ function resizeBoard(event) {
   els.scaleVal.textContent = val.toFixed(1) + '×';
   els.citySpan.textContent = '≈ ' + Math.round(CITY_METRES * val * 100) + ' cm';
   arTracker.setBoardScale(val);
+  if (isSelfHost() && (currentGameId === 'tabletop-basketball' || hostMeta.selectedGameId === 'tabletop-basketball')) hostController.broadcastBoardScale();
   if (isSelfHost() && currentGameId === 'crashout' && hostController.paused) {
     hostController.broadcastState();
   }

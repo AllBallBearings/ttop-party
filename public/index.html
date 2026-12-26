@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./css/styles.css" />
   <link rel="stylesheet" href="./css/crashout.css" />
   <link rel="stylesheet" href="./css/lobby.css" />
+  <link rel="stylesheet" href="./css/basketball.css" />
   <!-- Bare "three" imports (used by the Plinth AR library) resolve to the vendored build. -->
   <script type="importmap">
     { "imports": { "three": "./vendor/three/three.module.js" } }
@@ -47,6 +48,14 @@
       </div>
     </div>
   </header>
+
+  <!-- Rim Rivals score bug: independent of other mini-game HUDs. -->
+  <div id="basketballScoreboard" class="basketball-scoreboard" aria-label="Basketball scoreboard" role="group">
+    <div id="bbHomeScore" class="bb-team bb-home"><div class="bb-team-name"></div><strong class="bb-team-points">00</strong><span class="bb-possession" aria-label="Possession">●</span></div>
+    <div class="bb-match-clock"><small id="bbPeriod">PERIOD 1</small><strong id="bbClock">3:00</strong><span class="bb-shot-clock">SHOT <b id="bbShotClock">16</b></span></div>
+    <div id="bbAwayScore" class="bb-team bb-away"><div class="bb-team-name"></div><strong class="bb-team-points">00</strong><span class="bb-possession" aria-label="Possession">●</span></div>
+    <div id="bbGameEvent" class="bb-game-event hidden"></div>
+  </div>
 
   <!-- Live Combat & Tower Collapse Event Feed -->
   <div id="eventFeed" class="event-feed" aria-live="polite"></div>
