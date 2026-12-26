@@ -5,7 +5,18 @@ const PI=Math.PI;
 const VENUES={toros:{name:'IRON FOUNDRY',apron:'#3b1723',wood:'#d3a47c',wall:'#6b2734',trim:'#ffcc83'},quasars:{name:'ORBIT ARENA',apron:'#102d49',wood:'#efd099',wall:'#164776',trim:'#f6cd61'},spectres:{name:'RAINLINE PAVILION',apron:'#163e36',wood:'#b68b55',wall:'#245344',trim:'#f6cf53'},waves:{name:'SUNSET FORUM',apron:'#3b2855',wood:'#f2af75',wall:'#5b3382',trim:'#ffd353'}};
 function mesh(parent,geometry,material,x=0,y=0,z=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
 function group(parent,x=0,y=0,z=0){const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g;}
-function line(parent,points,color='#ffffff',radius=.025){const mat=new THREE.MeshBasicMaterial({color});for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a),m=mesh(parent,new THREE.CylinderGeometry(radius,radius,v.length(),5),mat);m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());}}
+
+// Bake pieces sharing a material into one mesh within each rigid joint.
+// The articulated pivot groups remain independent; this reduces mobile draw calls.
+function mergeRigidMeshes(parent){
+ const buckets=new Map();
+ for(const m of parent.children){if(!m.isMesh||Array.isArray(m.material)||!m.geometry?.attributes?.position||!m.geometry.attributes.normal||!m.geometry.attributes.uv)continue;const list=buckets.get(m.material)||[];list.push(m);buckets.set(m.material,list);}
+ for(const [mat,list] of buckets){if(list.length<2)continue;const geometries=list.map(m=>{m.updateMatrix();const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();g.applyMatrix4(m.matrix);return g;});
+  const combined=new THREE.BufferGeometry();for(const key of ['position','normal','uv']){const n=geometries.reduce((a,g)=>a+g.attributes[key].array.length,0),array=new Float32Array(n);let offset=0;for(const g of geometries){array.set(g.attributes[key].array,offset);offset+=g.attributes[key].array.length;}combined.setAttribute(key,new THREE.BufferAttribute(array,key==='uv'?2:3));}
+  for(const g of geometries)g.dispose();const merged=new THREE.Mesh(combined,mat);merged.castShadow=list.some(m=>m.castShadow);merged.receiveShadow=list.some(m=>m.receiveShadow);for(const m of list)parent.remove(m);parent.add(merged);
+ }
+}
+function line(parent,points,color='#ffffff',radius=.025){const mats=(parent.userData.lineMaterials??={}),mat=(mats[color]??=new THREE.MeshBasicMaterial({color}));for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a),m=mesh(parent,new THREE.CylinderGeometry(radius,radius,v.length(),5),mat);m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());}}
 function tex(w,h,paint){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');paint(ctx,w,h);const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;}
 function shape(parent,geom,mat,x,y,z,sx=1,sy=1,sz=1){const m=mesh(parent,geom,mat,x,y,z);m.scale.set(sx,sy,sz);return m;}
 function makeMaterial(real,color,extra={}){return real?new THREE.MeshStandardMaterial({color,roughness:.72,...extra}):new THREE.MeshToonMaterial({color,...extra});}
@@ -42,6 +53,7 @@ function avatar(root,character,team,real,big){
  }
  const shadow=shape(root,new THREE.CircleGeometry(.34,24),new THREE.MeshBasicMaterial({color:'#151326',transparent:true,opacity:.27,depthWrite:false}),0,.012,0,1,1,1);shadow.rotation.x=-PI/2;
  const indicator=mesh(root,new THREE.RingGeometry(.32,.39,32),new THREE.MeshBasicMaterial({color:team.accent,side:THREE.DoubleSide}));indicator.rotation.x=-PI/2;indicator.position.y=.035;indicator.visible=false;
+ for(const pivot of [head,body,...arms.flatMap(a=>[a.shoulder,a.elbow]),...legs.flatMap(l=>[l.hip,l.knee])])mergeRigidMeshes(pivot);
  return {root,body,head,arms,legs,indicator,shadow,state:null,target:new THREE.Vector3(),angle:0};
 }
 export class TabletopBasketballClient{
@@ -65,14 +77,14 @@ export class TabletopBasketballClient{
   // Low arena surrounds, preserving sightlines and touch controls from every side.
   const apron=makeMaterial(real,venue.apron),rail=makeMaterial(real,venue.wall),trim=makeMaterial(real,venue.trim);
   mesh(this.group,new THREE.BoxGeometry(w+1.2,.13,d+1.2),apron,0,-.24,0);
-  const stand=group(this.group);
+  const stand=group(this.group),crowdMats=[makeMaterial(real,a.accent),makeMaterial(real,a.color),makeMaterial(real,'#64748b')],crowdSkin=['#a9683f','#dbb098','#714b35'].map(color=>makeMaterial(real,color));
   for(const side of [-1,1]){
    for(let level=0;level<3;level++)mesh(stand,new THREE.BoxGeometry(.29,.16+level*.11,d-1.4),rail,side*(w/2+.28+level*.27),.02+level*.065,0);
    for(let j=0;j<7;j++)mesh(stand,new THREE.BoxGeometry(.025,.13,1.5),trim,side*(w/2+.09),.095,-6+j*2);
    for(let j=0;j<17;j++){
-    const z=-8+j;const crowdColor=makeMaterial(real,j%3===0?a.accent:j%2===0?a.color:'#64748b');
+    const z=-8+j;const crowdColor=crowdMats[j%3===0?0:j%2===0?1:2];
     shape(stand,new THREE.CapsuleGeometry(.065,.12,3,6),crowdColor,side*(w/2+.75),.43,z);
-    shape(stand,new THREE.SphereGeometry(.072,8,6),makeMaterial(real,['#a9683f','#dbb098','#714b35'][j%3]),side*(w/2+.75),.59,z);
+    shape(stand,new THREE.SphereGeometry(.072,8,6),crowdSkin[j%3],side*(w/2+.75),.59,z);
    }
   }
   const signage=tex(512,96,(ctx,W,H)=>{ctx.fillStyle=venue.apron;ctx.fillRect(0,0,W,H);ctx.fillStyle=venue.trim;ctx.font='bold 52px sans-serif';ctx.textAlign='center';ctx.fillText(venue.name,W/2,67);});
@@ -86,6 +98,7 @@ export class TabletopBasketballClient{
     const rim=mesh(this.group,new THREE.TorusGeometry(.27,.025,8,36),orange,0,rimY,z);rim.rotation.x=PI/2;
     for(let j=0;j<8;j++){const th=j*PI/4,next=th+PI/4;line(this.group,[[Math.cos(th)*.26,rimY,z+Math.sin(th)*.26],[Math.cos(th+.25)*.18,rimY-.3,z+Math.sin(th+.25)*.18]],'#f7f4eb',.009);line(this.group,[[Math.cos(th)*.26,rimY,z+Math.sin(th)*.26],[Math.cos(next-.25)*.18,rimY-.3,z+Math.sin(next-.25)*.18]],'#f7f4eb',.009);}
    }
+   mergeRigidMeshes(stand);mergeRigidMeshes(this.group);
  }
  _controls(){const el=document.createElement('div');el.style.cssText='position:fixed;z-index:30;bottom:calc(env(safe-area-inset-bottom,0px) + 122px);left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;';this.controlElement=el;el.className='basketball-extra-controls';document.body.append(el);const add=(label,action,hold=false)=>{const b=document.createElement('button');b.textContent=label;b.type='button';b.style.cssText='touch-action:none;min-height:40px;padding:6px 10px;border:1px solid #94a3b8;border-radius:10px;background:#121c2bea;color:white;font:700 11px system-ui;';b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();sound.unlock();b.setPointerCapture(e.pointerId);this.context.sendAction?.({action,active:true});});if(hold)for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{e.preventDefault();this.context.sendAction?.({action,active:false});});el.append(b);return b;};
   add('PASS','pass');add('TURBO','turbo',true);add('SWITCH','switch');if(this.config.teamSize===5)add('SUB','substitute');
