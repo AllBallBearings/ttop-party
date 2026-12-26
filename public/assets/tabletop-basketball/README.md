@@ -10,7 +10,7 @@ The anatomical base, the three averaged adult male morphs, the male athletic mus
 
 The original tailored continuous clothing silhouette, shoe loft, material assignments, projected team name/number atlas, hair geometry and runtime poses were produced for Trademarked Basketball League Live Jam Dos Mil Veintisiete and do not depict real players or use official NBA branding. The original source materials retain their CC0 dedication; project-created modifications follow the repository's license.
 
-The Blender 4.3.2 export retains the stock 53-bone skin and four normalized weight influences per vertex; geometry has 20,124 triangles. The binary SHA-256 is `1b0c4fcb089bbdc10a712140f7e081e5c99f25740e058a9638de0e75c1ac5ac4`. It is approximately 595 KiB. Original colors are material slots; the browser applies fictional team/skin colors, smooth bind-space jersey collars and armholes, knit detail, name/number print, contrast away kit, a shaded realistic skin surface, and a five-band arcade toon ramp, while both modes retain the anatomical mesh. The mesh includes original enclosed sneakers replacing painted toes. Runtime pose envelopes add defensive stance, charge, release, dunk, and continuous running. These are procedural assets; bespoke facial scans, hand-authored sneaker/cloth models and motion-captured animations are not included. The visual fidelity is not equivalent to a contemporary commercial basketball title.
+The Blender 4.3.2 export retains the stock 53-bone skin and four normalized weight influences per vertex; geometry has 20,124 triangles and three artist-sculpted, CC0 MakeHuman head morph composites (angular, rounded, long). The morphs combine official head, chin, nose and mouth targets, and are transferred onto the optimized mesh with stable scalp/neck boundaries. Runtime uses deterministic per-player blend weights. The binary SHA-256 is `01ca7c1ef069cc11acf4b7e51207d2c48302fbc509315e2fb588467297480d84`. It is approximately 825 KiB. Original colors are material slots; the browser applies fictional team/skin colors, bind-space jersey collars and armholes, knitted cloth and subtle physically based micro-surface variation, name/number print, contrast away kit, original high-top shoes, and textured hair variations. Both modes use anatomical geometry; realistic uses smooth PBR and interpolated recorded motion, while arcade uses graphic shading and stepped poses. See [MOTION_PROVENANCE.md](MOTION_PROVENANCE.md) for the actual licensed recording sources, release timing, and limitations. These are not comparable to the full body/face scanning, cloth simulation and bespoke motion libraries of a commercial AAA sports title.
 
 ## Rebuild (optional)
 Use Blender 4.3.2 with the official MPFB2 checkout at the exact commit above:
@@ -34,3 +34,24 @@ and ball texture are original procedural geometry and maps. Spectator fronts
 are alpha-tested single-sided cards over lightweight 3D seat silhouettes;
 viewing them from behind never reveals mirrored faces. The larger far
 grandstand appears only in the non-AR TV camera.
+
+## Production pass: authentic source motion, two separate art pipelines and sound
+
+- Original arcade art in `basketballArcadeArena.js` and virtual-only low-resolution
+  render/composite in `basketballRetroPass.js`. The camera image itself remains
+  native resolution. Arena geometry, court, signs, league emblems, HUD and
+  impact effects are original rather than extracted from commercial games.
+- `fonts/PressStart2P-Regular.ttf` is Press Start 2P by CodeMan38, from
+  [Google Fonts](https://github.com/google/fonts/tree/main/ofl/pressstart2p),
+  redistributed unmodified with its included SIL Open Font License 1.1
+  (`fonts/OFL.txt`).
+- `distant-crowd.webp` is an edited, darkened and downsampled 512×160 pair of
+  two distant-stand crops (source image crop boxes 55,202–710,294 and
+  1430,205–1905,286). Photograph by U.S. Navy Photographer’s Mate 2nd Class
+  Daniel A. Jones, [040220-N-3874J-001](https://commons.wikimedia.org/wiki/File:US_Navy_040220-N-3874J-001_A_large_crowd_gathered_at_the_San_Diego_Sports_Arena_watch_Harlem_Globetrotters.jpg), released as a U.S. government work,
+  public domain in the United States. No athletes, commercial court art,
+  signage or identifiable close-up faces are present in the shipped crop.
+  Realistic TV camera only, upper concourse; not a photograph of an athlete.
+- The [local production audio bank](audio/README.md) uses documented CC0
+  court/environment recordings and original licensed synthetic speech. No
+  music, NBA announcer imitation, game sound rip or commercial sound source.

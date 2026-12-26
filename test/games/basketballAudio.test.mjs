@@ -40,3 +40,52 @@ test('volume stays bounded and missing browser storage does not throw',()=>{
     setBasketballVolume(.45);assert.equal(getBasketballVolume(),.45);
   }finally{Object.defineProperty(globalThis,'localStorage',{configurable:true,value:old});}
 });
+
+test('two modes have distinctly different shot/dunk/skills audio cues',()=>{
+  for(const arcade of [false,true]){
+    const mix=new BasketballAudio({arcade});const cues=[];
+    mix._court=(name)=>cues.push(name);mix._crowd=(name)=>cues.push(name);mix._comment=(names)=>cues.push(...names);
+    const s=state(4,'score',2,2);s.ball.mode='made';s.event={id:4,type:'score',team:0,dunk:true,points:2};
+    mix._event(s.event,s,{mode:'shot'});assert.ok(cues.includes('net'));
+    assert.equal(cues.includes('slam'),arcade);
+    assert.equal(cues.includes('rim'),!arcade);
+    assert.equal(cues.some(c=>c.startsWith('arc_dunk')),arcade);
+    assert.equal(cues.includes('real_dunk'),!arcade);
+    cues.length=0;s.event={id:5,type:'skill'};mix._event(s.event,s,{mode:'controlled'});
+    assert.ok(cues.includes('squeak'));assert.equal(cues.includes('dash'),arcade);
+    mix.dispose();
+  }
+});
+
+test('pan follows listener yaw rather than static world x',()=>{
+ const mix=new BasketballAudio();
+ mix.setViewYaw(0);assert.ok(mix._position(4,0).pan>.5);
+ mix.setViewYaw(Math.PI);assert.ok(mix._position(4,0).pan<-.5);
+ mix.setViewYaw(Math.PI/2);assert.ok(mix._position(0,4).pan<-.5);
+ mix.dispose();
+});
+
+test('steady movement produces cadence footsteps, not merely direction-change squeaks',()=>{
+ const mix=new BasketballAudio();const hits=[];
+ mix.ctx={currentTime:0};mix._ensure=()=>true;mix._bed=()=>{};mix._event=()=>{};
+ mix._court=(key)=>hits.push(key);mix._crowd=()=>{};
+ const s=state(1,'inbound',0,1);s.phase='playing';s.players=[{id:'a',vx:3.6,vz:0,x:0,z:0,stamina:1,action:'idle'}];
+ for(let i=0;i<22;i++){s.roundTime=i*.055;mix.update(s);}
+ assert.ok(hits.filter(k=>k==='step').length>=2,hits.join(','));
+ assert.ok(hits.filter(k=>k==='squeak').length<=1);
+ mix.dispose();
+});
+
+test('authored motion contacts suppress synthetic footsteps and landings',()=>{
+ const mix=new BasketballAudio(),hits=[];mix.ctx={currentTime:0};mix._ensure=()=>true;mix._bed=()=>{};mix._event=()=>{};
+ mix._court=(key)=>hits.push(key);mix._crowd=()=>{};
+ const s=state(1,'inbound',0,1);s.phase='playing';const p={id:'a',vx:3.6,vz:0,x:0,z:0,stamina:1,action:'idle'};s.players=[p];
+ mix.setMotionContacts(p.id,true);
+ for(let i=0;i<22;i++){s.roundTime=i*.055;mix.update(s);}
+ assert.equal(hits.filter(k=>k==='step').length,0);
+ mix.footContact(p,.8,true);assert.deepEqual(hits,['step','squeak']);
+ mix.footContact(p,.8,true);assert.deepEqual(hits,['step','squeak']);
+ mix.setMotionContacts(p.id,false);
+ for(let i=22;i<44;i++){s.roundTime=i*.055;mix.update(s);}
+ assert.ok(hits.filter(k=>k==='step').length>1);mix.dispose();
+});

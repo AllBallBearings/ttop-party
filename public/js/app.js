@@ -405,6 +405,7 @@ function handleGameStarted(msg) {
     isPreview: () => arTracker.mode === 'preview',
     getSurfaceAlignment: () => arTracker.anchor?.surfaceAlignment,
     getBoardScale: () => arTracker.boardScale,
+    getViewYaw: () => viewYaw??Math.PI,
   });
   arTracker.setGamePresentation(msg.gameId === 'tabletop-basketball' ? msg.config?.presentation : null);
   arTracker.setPreviewDist(clientGame?.preferredPreviewDist || 13.5);
@@ -497,7 +498,13 @@ const arTracker = new ARTracker({
 
 // Inspection hook for automated tests and on-device debugging (?debug).
 const DEBUG = new URLSearchParams(location.search).has('debug');
-if (DEBUG) window.__tabletop = { arTracker };
+if (DEBUG) window.__tabletop = {
+  arTracker,
+  // Solo-only deterministic review/test access. Never expose the active room
+  // controller in a network multiplayer session.
+  get soloHost(){return soloMode ? hostController : null;},
+  get basketballClient(){return soloMode && currentGameId==='tabletop-basketball' ? clientGame : null;},
+};
 
 // ?debug also shows a small live readout of what the tracker believes, so a
 // problem on a real phone can be described with numbers.

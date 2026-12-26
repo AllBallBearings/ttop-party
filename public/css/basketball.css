@@ -53,3 +53,64 @@ body.tabletop-basketball-active:not(.basketball-realistic) .bb-game-event {
   .basketball-extra-controls { bottom:calc(env(safe-area-inset-bottom,0px) + 178px)!important; gap:4px!important; }
   .basketball-extra-controls button { padding-inline:7px!important; }
 }
+
+/* Truly separate coin-op pixel HUD. Pixel framebuffer affects only virtual
+   geometry; DOM display stays readable on a modern high-DPI phone. */
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url('../assets/tabletop-basketball/fonts/PressStart2P-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard {
+  font-family:'Press Start 2P',monospace; width:min(420px,calc(100vw - 110px)); border-radius:0;
+  border:3px solid #e8c858; background:#141156; box-shadow:0 0 0 2px #16153e,0 4px 0 #98321a,0 8px 24px #08051d;
+}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-team {
+  border-radius:0; padding:8px 2px 5px; background:linear-gradient(180deg,var(--team-color),#171259 94%); border:1px solid #f9e48a;
+}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-team-name {font-size:clamp(7px,2vw,12px);font-weight:400;font-style:normal;color:#ffec87;letter-spacing:-.04em;text-shadow:1px 2px #352168;}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-team-points {font-size:clamp(16px,5.3vw,28px);font-style:normal;font-weight:400;line-height:1.4;color:#fffbe5;text-shadow:2px 2px #151146;}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-match-clock small {font-size:6px;color:#bcbaf1;letter-spacing:0;}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-match-clock strong {font-size:clamp(12px,3.7vw,20px);font-weight:400;line-height:1.3;color:#fff2a0;}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-shot-clock {font-size:6px;letter-spacing:0;}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-shot-clock b {font-size:8px;padding:3px;border-radius:0;}
+body.tabletop-basketball-active:not(.basketball-realistic) .bb-game-event {display:none;}
+.basketball-arcade-stars {
+ position:fixed;z-index:11;top:calc(max(10px,env(safe-area-inset-top)) + 87px);left:50%;transform:translateX(-50%);
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:min(650px,calc(100vw - 24px));pointer-events:none;
+ font-family:'Press Start 2P',monospace;
+}
+.arcade-star-card { min-width:0;border:2px solid #452f7e;background:#151146;display:grid;grid-template-columns:1fr;gap:5px;padding:5px;box-shadow:2px 2px #050617; }
+.arcade-star-card.controlling {border-color:#fff4b0;box-shadow:0 0 0 1px #120b21,2px 2px #050617;}
+.arcade-star-card.hot {border-color:#ffbc30;background:#701c36;}
+.arcade-star-name {font-size:clamp(6px,1.65vw,11px);color:#ffe18a;text-shadow:1px 1px #441d21;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.arcade-star-label {font-size:6px;color:#e9e8f5;}
+.arcade-star-meter {width:100%;height:7px;background:#090a2a;border:1px solid #7780c9;}
+.arcade-star-meter i {display:block;height:100%;background:repeating-linear-gradient(90deg,#f9a024 0 8px,#ffe079 8px 10px,#281650 10px 12px);}
+.arcade-star-card.hot .arcade-star-meter i {background:repeating-linear-gradient(90deg,#ff5025 0 8px,#fff8ad 8px 10px,#2d0c22 10px 12px);}
+.basketball-impact-banner {
+  position:fixed;z-index:13;left:50%;top:40%;transform:translateX(-50%);pointer-events:none;
+  font-family:'Press Start 2P',monospace;font-size:clamp(14px,3.1vw,36px);
+  font-weight:400;line-height:1.4;white-space:nowrap;color:#fff6a6;text-shadow:-3px -3px #39216a,3px -3px #39216a,-3px 3px #39216a,3px 3px #39216a,5px 5px #15113a;
+  padding:12px 18px;background:linear-gradient(135deg,#842256,#261670 45%,#142d91);
+  border:3px solid #fff3a9;box-shadow:0 0 0 3px #201341,0 9px #161037;
+}
+.basketball-impact-banner.hot {background:linear-gradient(135deg,#c52d18,#702244);color:#fff8cf;border-color:#ffdf43;}
+.basketball-impact-banner.pop {animation:basketball-arcade-pop .39s steps(8,end) both;}
+@keyframes basketball-arcade-pop {0%{transform:translateX(-50%) scale(.15) rotate(-5deg);opacity:0;}30%{transform:translateX(-50%) scale(1.20) rotate(3deg);opacity:1;}100%{transform:translateX(-50%) scale(1) rotate(0);opacity:1;}}
+body.play-ui-hidden .basketball-arcade-stars,body.play-ui-hidden .basketball-impact-banner,body.basketball-realistic .basketball-arcade-stars{display:none!important;}
+@media(max-width:600px) {
+ .basketball-arcade-stars{top:calc(max(10px,env(safe-area-inset-top)) + 72px);gap:4px;width:calc(100vw - 14px);}
+ .arcade-star-card{gap:3px;padding:4px 3px;}
+ .arcade-star-label{font-size:5px;}
+ .arcade-star-meter{height:5px;}
+}
+/* Realistic broadcast cue: flat dark score strip, controlled accent and
+   bottom-aligned numeric typography rather than cabinet chrome. */
+body.tabletop-basketball-active.basketball-realistic .basketball-scoreboard {
+ border-radius:2px;border:1px solid #e7e9ef88;background:linear-gradient(180deg,#222d3d,#0c121e);
+ box-shadow:0 8px 26px #070b15bb;gap:2px;
+}
+body.basketball-realistic .bb-team {background:linear-gradient(160deg,var(--team-color),#121923);border:0;border-left:3px solid var(--team-color);}
+body.basketball-realistic .bb-team-name {font-weight:800;letter-spacing:.10em;}
+body.basketball-realistic .bb-team-points {font-weight:850;}

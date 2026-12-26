@@ -270,7 +270,10 @@ export class PlinthThree {
     } else {
       r.clear();
     }
-    r.render(this.scene, this.camera);
+    // Optional scene-only compositing hook. Camera/video has already been
+    // drawn at native resolution; games may stylize only the virtual layer.
+    if (this.renderVirtualScene) this.renderVirtualScene(this.scene, this.camera, Boolean(fs.texture && this.background));
+    else r.render(this.scene, this.camera);
   }
 
   _renderEmpty() {

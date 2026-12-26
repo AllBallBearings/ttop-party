@@ -1,0 +1,25 @@
+# Third review: matched actual game play
+
+These are actual screenshots from the playable browser game using the
+[`basketballProductionReview.mjs`](../../test/browser/basketballProductionReview.mjs)
+test. Identical engine seed, two-on-two, Chicago Toros vs Houston Quasars,
+normal head sizes, same arcade rules, initial positions, controls and fixed
+TV-camera framing. The renderer is the only intentional style variation.
+The engine drives the same turbo drive, gather, release and score; the test
+asserts identical authority state in both styles and motion data active on
+all four players. The hot arcade dunk triggers a visible glass burst and
+matching sound in the live game; the realistic rim and net react without
+shattering. The review frame is paused locally to prevent the clocks from
+drifting during capture.
+
+- [Realistic](realistic-dunk.jpg) — realistic surface/court and smooth recorded
+  timing.
+- [Arcade](arcade-dunk.jpg) — separate coin-op arena, reduced virtual pixel grid,
+  sampled arcade timing, different HUD and heat/dunk effects.
+
+The matching script also exports 72 fixed-step rendered frames per mode,
+suitable for a silent comparison clip. This is rendered gameplay, not a
+concept, mobile FPS measurement or real-phone AR tracking validation.
+
+Historical [second review](../basketball-review/README.md) is retained to show
+the progression from the previous branch.

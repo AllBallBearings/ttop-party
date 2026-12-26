@@ -30,7 +30,31 @@ A separate full-court tabletop game, letting you mix **2-on-2 or 5-on-5**, **Arc
 2. The host selects **Trademarked Basketball League Live Jam Dos Mil Veintisiete** in **Game Setup**, sets team size, rules, art style, head size, teams, lineup, match duration and score cap. Guests see the host's settings and can place their board while waiting.
 3. Start the match. Use the camera-relative stick to move; on offense hold/release **SHOOT** for shot timing, **JUKE** to change direction, **PASS**, **TURBO** and **SWITCH**. Near the rim shots can become dunks; turbo passes into the lane can become alley-oops. On defense use **BLOCK**, **STEAL**, turbo and switch. 5-on-5 supports substitutions at dead ball. Keyboard: WASD/arrows, Space for juke/block, F for shoot/steal, E pass, Shift turbo, Q switch, R substitute.
 
-Both art modes now use a clothed 53-bone CC0-derived anatomical athlete, with distinct PBR realistic and five-band toon arcade surfaces, tailored team kits, sneakers, name/number print and more athletic procedural joint poses. Hardwood, court paint, glass/padded hoops, live shot clocks and original arena signage/seating/crowd art are rendered in both modes. The separate **TV CAM** / **TABLE** button toggles a ball-tracking broadcast camera in camera-free 3D View only; AR still tracks the physical tabletop. Arcade presentation adds its own score bug, trail and heat/dunk effects. These are web-game assets and motion, not commercial AAA models or motion-capture. See [asset provenance and Blender rebuild](public/assets/tabletop-basketball/README.md) and the [living development plan](docs/TABLETOP_BASKETBALL_PLAN.md) for remaining art, animation, simulation and physical-device tuning. Deployment alone is not a physical AR test.
+The production redesign deliberately separates the styles. **Arcade** now
+has a separate 3D coin-op court and saturated arena artwork, a low-resolution
+nearest-sampled virtual framebuffer and palette, pixel-font individual turbo
+meters, fire trails, strong impact flashes and conditional glass bursts.
+The AR camera background remains full resolution. **Realistic** uses PBR
+surface shading, a consistent home-court identity and courtside equipment,
+normal broadcast HUD, and restrained rim/net movement. Both use genuine
+recorded basketball motion retargeted to the clothed 53-bone CC0-derived
+anatomical athlete; real animation is smooth, arcade timing is sampled and
+dunks exaggerated. Three sculpted facial morphs add player variation. The
+engine implements timed gather/release, dribble and foot/hand contact
+approximation independently of presentation. Audio uses real CC0 court
+recordings, separate crowd beds and mixes, original PA speech and event
+transients (no music or gameplay audio from third-party titles).
+The **TV CAM** / **TABLE** button toggles a ball-tracking camera in camera-free
+3D View only; AR still tracks the physical tabletop.
+
+[Matched-play production review](docs/basketball-production-review/README.md),
+[asset provenance](public/assets/tabletop-basketball/README.md),
+[motion provenance](public/assets/tabletop-basketball/MOTION_PROVENANCE.md),
+[audio provenance](public/assets/tabletop-basketball/audio/README.md), and the
+[living development plan](docs/TABLETOP_BASKETBALL_PLAN.md) document concrete
+changes, source assets and remaining art/animation/device tuning. This is
+not a claim of parity with contemporary AAA sports games or a physical
+AR validation.
 
 ### New browser smoke tests
 
@@ -39,7 +63,10 @@ Run these with Playwright and Chromium installed, optionally setting `CHROMIUM_P
 ```bash
 node test/browser/sessionLobby.mjs     # two browser contexts, invite, options, input, rematch
 node test/browser/basketballAnchor.mjs # synthetic QR placement, shared board retained\nnode test/browser/basketballAthlete.mjs # realistic and arcade modes, asset failure fallback
-node test/browser/basketballArt.mjs     # TV/tabletop cameras; landscape + portrait, 2v2/5v5
+node test/browser/basketballArt.mjs     # TV/tabletop cameras, portrait and landscape
+node test/browser/basketballMotion.mjs  # recorded rig/morph/IK and fallback
+node test/browser/basketballSound.mjs   # sampled audio playback + both mixes
+node test/browser/basketballProductionReview.mjs # fixed-step matched engine drive/dunk
 node test/browser/gameLaunches.mjs     # existing + new game launch regression
 node test/browser/hostRecovery.mjs    # session recovery and synthetic camera
 ```

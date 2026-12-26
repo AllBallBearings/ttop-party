@@ -58,6 +58,9 @@ try {
   assert.equal(after.locked, true);
   assert.equal(after.visible, true);
   assert.ok(after.children > 0);
+  await page.waitForFunction(()=>window.__tabletop.arTracker.retroPass?.lastSceneStats?.overlay===true,null,{timeout:30000});
+  const retro=await page.evaluate(()=>{const t=window.__tabletop.arTracker;return {grid:t.retroPass.lastSceneStats.width,full:t.renderer.domElement.width};});
+  assert.ok(retro.grid<retro.full,'only virtual layer is drawn on arcade pixel grid');
   assert.deepEqual(errors, []);
   console.log('PASS: synthetic printed QR anchors and launches Trademarked Basketball League Live Jam Dos Mil Veintisiete without moving shared board');
 } finally {
