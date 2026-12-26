@@ -1,6 +1,4 @@
-// Tactile 3D vertical slot-machine roller control for choosing a game.
-// Rolls one game at a time up or down on mouse wheel, touch/pointer drag,
-// arrow keys, or chevron button taps, with bespoke SVG artwork per game.
+// Accessible, responsive game card grid. Keep the GameRoller interface for the suite controller.
 
 function escapeHtml(str) {
   return String(str || '')
@@ -86,6 +84,17 @@ export function renderGameGraphic(gameId) {
           <rect x="26" y="63" width="4" height="9" fill="#1e293b"/>
         </svg>`;
 
+    case 'tabletop-basketball':
+      return `<svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true">
+        <rect width="112" height="88" rx="12" fill="#15283d"/>
+        <path d="M0 88L52 25H112V88Z" fill="#bd753b"/>
+        <path d="M14 83L55 38H107M52 83L84 48H112M88 83L104 62" stroke="#ffe5ba" stroke-width="2" fill="none"/>
+        <path d="M89 40V12H107V29H91M85 35H105" stroke="#fff5df" stroke-width="3" fill="none"/>
+        <path d="M87 37L91 49H101L104 37M88 41H103M92 37L97 49L101 37" stroke="#fff5df" fill="none" stroke-width="1"/>
+        <path d="M22 66Q33 34 65 25" stroke="#f4b761" stroke-width="2.5" stroke-dasharray="3 4" fill="none"/>
+        <circle cx="42" cy="33" r="21" fill="#f68a39" stroke="#491811" stroke-width="3"/>
+        <path d="M22 33H62M42 13V53M26 19Q46 33 26 47M58 19Q38 33 58 47" stroke="#491811" stroke-width="2" fill="none"/>
+      </svg>`;
     case 'panda-ramen':
       return `
         <svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true">
@@ -174,308 +183,62 @@ export class GameRoller {
     this.canControl = Boolean(canControl);
     this.onSelect = onSelect || (() => {});
     this.onTick = onTick || (() => {});
-
-    const initIdx = Math.max(0, this.games.findIndex((g) => g.id === initialGameId));
-    this.targetIndex = initIdx;
-    this.visualOffset = initIdx;
-    this.lastTickIndex = initIdx;
-
-    this.dragging = false;
-    this.dragStartY = 0;
-    this.dragStartOffset = initIdx;
-    this.dragStartTime = 0;
-    this.wheelLockUntil = 0;
-    this.wheelAccum = 0;
-    this.rafId = 0;
-
-    this._buildDom();
-    this._bindEvents();
-    this._renderPositions();
-  }
-
-  get currentGame() {
-    return this.games[this.targetIndex] || this.games[0] || null;
-  }
-
-  _buildDom() {
-    this.containerEl.innerHTML = '';
-    const shell = document.createElement('div');
-    shell.className = 'game-roller';
-    shell.setAttribute('role', 'listbox');
-    shell.setAttribute('aria-label', 'Choose a game');
-    shell.tabIndex = 0;
-
-    shell.innerHTML = `
-      <button type="button" class="roller-nudge roller-nudge-up" aria-label="Previous game">▲</button>
-      <div class="roller-viewport">
-        <div class="roller-drum"></div>
-        <div class="roller-window" aria-hidden="true">
-          <span class="roller-pointer left">▸</span>
-          <span class="roller-pointer right">◂</span>
-        </div>
-        <div class="roller-fade roller-fade-top" aria-hidden="true"></div>
-        <div class="roller-fade roller-fade-bottom" aria-hidden="true"></div>
-      </div>
-      <button type="button" class="roller-nudge roller-nudge-down" aria-label="Next game">▼</button>
-      <div class="roller-meta">
-        <div class="roller-dots" aria-hidden="true"></div>
-        <span class="roller-hint-text">Scroll or swipe to roll</span>
-      </div>
-    `;
-
-    this.shell = shell;
-    this.upBtn = shell.querySelector('.roller-nudge-up');
-    this.downBtn = shell.querySelector('.roller-nudge-down');
-    this.viewport = shell.querySelector('.roller-viewport');
-    this.drum = shell.querySelector('.roller-drum');
-    this.dotsEl = shell.querySelector('.roller-dots');
-    this.hintEl = shell.querySelector('.roller-hint-text');
-
-    this.itemEls = this.games.map((g, idx) => {
-      const item = document.createElement('div');
-      item.className = `roller-item ${g.status === 'playable' ? 'playable' : 'soon'}`;
-      item.setAttribute('role', 'option');
-      item.dataset.index = String(idx);
-      item.dataset.gameId = g.id;
-      const pillText = g.status === 'playable' ? 'PLAYABLE' : 'COMING SOON';
-      item.innerHTML = `
-        <div class="roller-art">${renderGameGraphic(g.id)}</div>
-        <div class="roller-copy">
-          <div class="roller-title-row">
-            <span class="roller-title">${escapeHtml(g.name)}</span>
-            <span class="roller-pill ${g.status === 'playable' ? 'ready' : 'soon'}">${pillText}</span>
-          </div>
-          <div class="roller-desc">${escapeHtml(g.tagline)}</div>
-          ${g.controlsHint ? `<div class="roller-controls">${escapeHtml(g.controlsHint)}</div>` : ''}
-        </div>
-      `;
-      item.addEventListener('click', () => {
-        if (!this.canControl) return;
-        if (idx !== this.targetIndex) {
-          this.rollTo(idx, { emit: true });
-        }
+    this.targetIndex = Math.max(0, this.games.findIndex(g => g.id === initialGameId));
+    this.shell = document.createElement('div');
+    this.shell.className = 'game-roller game-grid';
+    this.shell.setAttribute('role', 'group');
+    this.shell.setAttribute('aria-label', 'Choose a game');
+    this.itemEls = this.games.map((g, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      // roller-dot retained as a stable automation selector.
+      button.className = 'roller-dot game-card-option';
+      button.dataset.gameId = g.id;
+      button.setAttribute('aria-label', g.name);
+      button.innerHTML = `
+        <span class="game-card-art">${renderGameGraphic(g.id)}</span>
+        <span class="game-card-copy">
+          <span class="game-card-status">${g.status === 'playable' ? 'PLAY' : 'COMING SOON'}</span>
+          <strong>${escapeHtml(g.name)}</strong>
+          <span class="game-card-description">${escapeHtml(g.tagline)}</span>
+        </span>
+        <span class="game-card-check" aria-hidden="true">✓</span>`;
+      button.addEventListener('click', () => {
+        if (this.canControl && g.status === 'playable') this.rollTo(i);
       });
-      this.drum.appendChild(item);
-      return item;
+      this.shell.appendChild(button);
+      return button;
     });
-
-    this.dotEls = this.games.map((g, idx) => {
-      const dot = document.createElement('button');
-      dot.type = 'button';
-      dot.className = 'roller-dot';
-      dot.setAttribute('aria-label', g.name);
-      dot.addEventListener('click', () => {
-        if (!this.canControl) return;
-        this.rollTo(idx, { emit: true });
-      });
-      this.dotsEl.appendChild(dot);
-      return dot;
-    });
-
-    this.containerEl.appendChild(shell);
-    this._syncControlState();
+    this.containerEl.replaceChildren(this.shell);
+    this._sync();
   }
 
-  _bindEvents() {
-    this.upBtn.addEventListener('click', () => {
-      if (!this.canControl) return;
-      this.step(-1);
-    });
-    this.downBtn.addEventListener('click', () => {
-      if (!this.canControl) return;
-      this.step(1);
-    });
-
-    this.shell.addEventListener('keydown', (e) => {
-      if (!this.canControl) return;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-        e.preventDefault();
-        this.step(-1);
-      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-        e.preventDefault();
-        this.step(1);
-      }
-    });
-
-    // Mouse wheel / trackpad scroll: roll strictly ONE choice per gesture!
-    this.viewport.addEventListener('wheel', (e) => {
-      if (!this.canControl) return;
-      e.preventDefault();
-      const now = performance.now();
-      if (now < this.wheelLockUntil) return;
-      this.wheelAccum += e.deltaY;
-      if (Math.abs(this.wheelAccum) < 16) return;
-      const dir = this.wheelAccum > 0 ? 1 : -1;
-      this.wheelAccum = 0;
-      this.wheelLockUntil = now + 190;
-      this.step(dir);
-    }, { passive: false });
-
-    // Touch / pointer drag on the slot drum
-    const ITEM_STEP_PX = 104;
-    this.viewport.addEventListener('pointerdown', (e) => {
-      if (!this.canControl) return;
-      this.dragging = true;
-      this.dragStartY = e.clientY;
-      this.dragStartOffset = this.visualOffset;
-      this.dragStartTime = performance.now();
-      this.viewport.setPointerCapture(e.pointerId);
-      this.viewport.classList.add('dragging');
-      if (this.rafId) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = 0;
-      }
-    });
-
-    this.viewport.addEventListener('pointermove', (e) => {
-      if (!this.dragging) return;
-      const dy = e.clientY - this.dragStartY;
-      let raw = this.dragStartOffset - dy / ITEM_STEP_PX;
-      const maxIdx = Math.max(0, this.games.length - 1);
-      // Soft rubber-band resistance past ends of drum
-      if (raw < 0) raw *= 0.28;
-      else if (raw > maxIdx) raw = maxIdx + (raw - maxIdx) * 0.28;
-      this.visualOffset = raw;
-
-      const nearest = Math.max(0, Math.min(maxIdx, Math.round(raw)));
-      if (nearest !== this.lastTickIndex) {
-        this.lastTickIndex = nearest;
-        this.onTick();
-      }
-      this._renderPositions();
-    });
-
-    const endDrag = (e) => {
-      if (!this.dragging) return;
-      this.dragging = false;
-      this.viewport.classList.remove('dragging');
-      const dy = e.clientY - this.dragStartY;
-      const dt = Math.max(16, performance.now() - this.dragStartTime);
-      const velocity = -dy / dt; // positive = scroll down to next item
-      const maxIdx = Math.max(0, this.games.length - 1);
-
-      let nextIdx = Math.round(this.visualOffset);
-      // Crisp 1-step snap when user makes a quick flick even if drag distance was short
-      if (nextIdx === this.targetIndex && Math.abs(dy) > 18) {
-        nextIdx = this.targetIndex + (dy < 0 ? 1 : -1);
-      } else if (Math.abs(velocity) > 0.7 && Math.abs(nextIdx - this.targetIndex) === 0) {
-        nextIdx = this.targetIndex + (velocity > 0 ? 1 : -1);
-      }
-      // Keep rolling controlled to at most 1 notch per short swipe (up to 2 on a big drag)
-      const maxStep = Math.abs(dy) > ITEM_STEP_PX * 1.45 ? 2 : 1;
-      const clampedStep = Math.max(-maxStep, Math.min(maxStep, nextIdx - this.targetIndex));
-      const finalIdx = Math.max(0, Math.min(maxIdx, this.targetIndex + clampedStep));
-      this.rollTo(finalIdx, { emit: true });
-    };
-
-    this.viewport.addEventListener('pointerup', endDrag);
-    this.viewport.addEventListener('pointercancel', endDrag);
+  get currentGame() { return this.games[this.targetIndex] || null; }
+  setCanControl(value) {
+    this.canControl = Boolean(value);
+    this._sync();
   }
-
-  setCanControl(canControl) {
-    this.canControl = Boolean(canControl);
-    this._syncControlState();
+  setSelectedId(id) {
+    const i = this.games.findIndex(g => g.id === id);
+    if (i >= 0) this.rollTo(i, { emit: false });
   }
-
-  _syncControlState() {
-    const maxIdx = Math.max(0, this.games.length - 1);
-    this.shell.classList.toggle('readonly', !this.canControl);
-    this.upBtn.disabled = !this.canControl || this.targetIndex <= 0;
-    this.downBtn.disabled = !this.canControl || this.targetIndex >= maxIdx;
-    this.hintEl.textContent = this.canControl
-      ? 'Scroll, swipe, or tap ▲▼ to roll'
-      : 'Host controls the game wheel';
-  }
-
-  step(delta) {
-    const maxIdx = Math.max(0, this.games.length - 1);
-    const next = Math.max(0, Math.min(maxIdx, this.targetIndex + delta));
-    if (next === this.targetIndex) return;
-    this.rollTo(next, { emit: true });
-  }
-
-  setSelectedId(gameId, { animate = true } = {}) {
-    const idx = this.games.findIndex((g) => g.id === gameId);
-    if (idx < 0) return;
-    if (idx === this.targetIndex && Math.abs(this.visualOffset - idx) < 0.01) {
-      this._syncControlState();
-      return;
-    }
-    this.rollTo(idx, { emit: false, animate });
-  }
-
-  rollTo(index, { emit = true, animate = true } = {}) {
-    const maxIdx = Math.max(0, this.games.length - 1);
-    const clamped = Math.max(0, Math.min(maxIdx, index));
-    const changed = clamped !== this.targetIndex;
-    this.targetIndex = clamped;
-    this._syncControlState();
-
+  rollTo(index, { emit = true } = {}) {
+    if (!this.games[index]) return;
+    const changed = index !== this.targetIndex;
+    this.targetIndex = index;
+    this._sync();
     if (changed && emit) {
       this.onTick();
-      this.onSelect(this.games[clamped]);
+      this.onSelect(this.currentGame);
     }
-
-    if (!animate) {
-      this.visualOffset = clamped;
-      this.lastTickIndex = clamped;
-      this._renderPositions();
-      return;
-    }
-    this._startSnapAnimation();
   }
-
-  _startSnapAnimation() {
-    if (this.rafId) return;
-    let lastNow = performance.now();
-    const tick = (now) => {
-      if (this.dragging) {
-        this.rafId = 0;
-        return;
-      }
-      const dt = Math.min(0.08, Math.max(0.004, (now - lastNow) / 1000));
-      lastNow = now;
-      const diff = this.targetIndex - this.visualOffset;
-      if (Math.abs(diff) < 0.004) {
-        this.visualOffset = this.targetIndex;
-        this.lastTickIndex = this.targetIndex;
-        this._renderPositions();
-        this.rafId = 0;
-        return;
-      }
-      const alpha = 1 - Math.exp(-16 * dt);
-      this.visualOffset += diff * alpha;
-      this._renderPositions();
-      this.rafId = requestAnimationFrame(tick);
-    };
-    this.rafId = requestAnimationFrame(tick);
-  }
-
-  _renderPositions() {
-    const STEP_Y = 98;
-    const activeIdx = this.targetIndex;
-    this.itemEls.forEach((el, idx) => {
-      const delta = idx - this.visualOffset;
-      const absD = Math.abs(delta);
-      const visible = absD <= 1.75;
-      el.style.visibility = visible ? 'visible' : 'hidden';
-      if (!visible) return;
-
-      // Cylindrical slot-wheel 3D curve
-      const y = delta * STEP_Y;
-      const rotX = -delta * 28;
-      const scale = Math.max(0.76, 1 - absD * 0.14);
-      const opacity = Math.max(0, 1 - absD * 0.56);
-      el.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
-      el.style.opacity = opacity.toFixed(3);
-      el.style.zIndex = String(10 - Math.round(absD * 4));
-      const isCenter = idx === activeIdx && absD < 0.35;
-      el.classList.toggle('active', isCenter);
-      el.setAttribute('aria-selected', String(idx === activeIdx));
-    });
-
-    this.dotEls.forEach((dot, idx) => {
-      dot.classList.toggle('active', idx === activeIdx);
+  _sync() {
+    this.shell.classList.toggle('readonly', !this.canControl);
+    this.itemEls.forEach((el, i) => {
+      const selected = i === this.targetIndex;
+      el.classList.toggle('active', selected);
+      el.setAttribute('aria-pressed', String(selected));
+      el.disabled = !this.canControl || this.games[i].status !== 'playable';
     });
   }
 }

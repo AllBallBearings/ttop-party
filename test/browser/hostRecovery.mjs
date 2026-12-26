@@ -80,8 +80,9 @@ try {
   await page.addStyleTag({ content: 'pre { display: none !important }' });
   await visible('#roleBadge:text("HOST: Dad")');
   if (!safari) {
-    await page.waitForFunction(() => window.__tabletop.arTracker.anchorSource === 'marker', null, { timeout: 45000 });
+    // Camera is intentionally off until a user requests placement.
     await tap('#scanBoardBtn');
+    await page.waitForFunction(() => window.__tabletop.arTracker.anchorSource === 'marker', null, { timeout: 45000 });
     await visible('#confirmPlayBtn');
     await tap('#confirmPlayBtn');
     await page.evaluate(() => { window.originalAnchor = window.__tabletop.arTracker.anchor; });
@@ -165,6 +166,7 @@ try {
   await visible('#tableStatus:text("Retrying")');
   await tap('#soloModeBtn');
   await visible('#roleBadge:text("SOLO")');
+  await tap('#stepTabGames');
   const stopped = attempts;
   await page.waitForTimeout(1800);
   assert.equal(attempts, stopped);

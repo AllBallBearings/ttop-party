@@ -27,6 +27,15 @@ export const GAME_CATALOG = [
     controlsHint: 'Offense: JUKE (crossover/spin) • hold SHOOT (pull away to fadeaway, drive close to dunk) • Defense: BLOCK • STEAL',
   },
   {
+    id: 'tabletop-basketball',
+    name: 'Trademarked Basketball League Live Jam Dos Mil Veintisiete',
+    tagline: 'Fully 3D basketball: 2v2 or 5v5, arcade or simulation, fictional stars and turbo dunks.',
+    minPlayers: 1,
+    maxPlayers: 8,
+    status: 'playable',
+    controlsHint: 'Move • Shoot hold/release • Juke/block • Pass • Turbo • Switch',
+  },
+  {
     id: 'panda-ramen',
     name: 'Panda Ramen Rumble',
     tagline: 'Turn-based 4v4 panda artillery! Nab rival ramen bowls & send chubby pandas rolling home to nap.',
