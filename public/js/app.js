@@ -1034,6 +1034,12 @@ function connectRelay() {
       case 'host_meta':
         if (!isSelfHost()) {
           hostMeta = msg;
+          // A restarted host may retain the same ID but lose its lobby state.
+          // Resend once when the new host supports readiness and lacks ours.
+          if (msg.participantReadiness && selfPlayerId && msg.participantReadiness[selfPlayerId] !== localReadiness()) {
+            lastReadinessKey = '';
+            reportReadiness();
+          }
           if (!msg.inGame && clientGame) handleReturnedLobby();
           renderLobby();
         }
