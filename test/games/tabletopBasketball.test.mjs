@@ -71,3 +71,11 @@ test('turbo pass toward a teammate near the rim becomes an alley-oop',()=>{
  e.handleInput('host',{action:'turbo',active:true});e.handleInput('host',{action:'pass'});assert.equal(e.ball.mode,'pass');assert.ok(e.ball.alley);
  for(let i=0;i<45&&e.ball.mode==='pass';i++)e.tick(1/60);assert.ok(['shot','made'].includes(e.ball.mode));
 });
+
+test('selected lineups configure actual court identities and repair duplicate/invalid choices',()=>{
+ const e=new TabletopBasketballEngine([],{},seeded(1),{teamSize:2,lineupA:[5,3],lineupB:[-1,4,4,2]});
+ assert.deepEqual(e.players.filter(p=>p.team===0).map(p=>p.characterIndex),[5,3]);
+ assert.deepEqual(e.players.filter(p=>p.team===1).map(p=>p.characterIndex),[4,2]);
+ assert.deepEqual(e.getStaticConfig().lineupA,[5,3]);assert.equal(e.players[0].character.name,TEAMS[0].players[5].name);
+ assert.deepEqual(normalizeBasketballOptions({teamSize:5,lineupA:[5]}).lineupA,[5,0,1,2,3]);
+});
