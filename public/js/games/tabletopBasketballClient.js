@@ -31,15 +31,19 @@ function avatar(root,character,team,real,big){
  shape(body,sphere,cloth,0,1.29,0,.261,.115,.17);
  shape(body,new THREE.CylinderGeometry(.20,.22,.21,12),cloth,0,.79,0,1,1,.8);
  shape(body,sphere,skin,0,1.42,0,.10,.13,.10);
- const head=group(body,0,1.59,0);head.scale.setScalar(big?1.47:1);
- shape(head,sphere,skin,0,.04,0,.165,.21,.154);
- for(const side of [-1,1]){shape(head,sphere,skin,side*.161,.04,0,.048,.07,.045);shape(head,sphere,white,side*.057,.08,.137,.039,.024,.016);shape(head,sphere,dark,side*.057,.08,.151,.012,.017,.01);}
- shape(head,sphere,skin,0,.026,.15,.037,.044,.055);
+ const head=group(body,0,1.59,0);head.scale.setScalar(big?1.47:real?.78:.92);
+ if(real){
+  const sculpt=new THREE.SphereGeometry(1,32,24),pos=sculpt.attributes.position;
+  for(let n=0;n<pos.count;n++){const x=pos.getX(n),y=pos.getY(n),z=pos.getZ(n);const jaw=y<-.13?1-.25*Math.abs(y+.13):1,front=z>0?Math.exp(-((x/.25)**2+((y+.08)/.35)**2))*Math.max(0,z)*.043:0;pos.setXYZ(n,x*.151*jaw,y*.193+.04,z*.144+front);}
+  sculpt.computeVertexNormals();mesh(head,sculpt,skin);
+ }else shape(head,sphere,skin,0,.04,0,.165,.21,.154);
+ for(const side of [-1,1]){shape(head,sphere,skin,side*(real?.146:.161),.04,0,real?.027:.048,real?.055:.07,.031);shape(head,sphere,white,side*.055,.065,.135,real?.026:.039,real?.012:.024,.009);shape(head,sphere,dark,side*.055,.065,.142,.010,real?.011:.017,.008);}
+ if(!real)shape(head,sphere,skin,0,.026,.15,.037,.044,.055);else shape(head,sphere,skin,0,-.005,.156,.022,.014,.019);
  shape(head,sphere,dark,0,-.055,.137,.048,.012,.013);
- shape(head,sphere,skin,0,-.085,.095,.123,.112,.095);
- for(const side of [-1,1]){shape(head,sphere,hair,side*.057,.117,.145,.045,.012,.012);shape(head,sphere,skin,side*.09,.003,.12,.061,.065,.055);}
- if(real){shape(head,sphere,skin,0,-.037,.158,.048,.019,.018);}
- if(character.hair!=='bald'){const s=character.hair==='afro'?1.29:character.hair==='braids'?1.07:.94;shape(head,sphere,hair,0,.19,-.025,.19*s,.12*s,.17*s);if(character.hair==='afro')for(let i=0;i<6;i++){const a=i*PI/3;shape(head,sphere,hair,Math.cos(a)*.12,.23,Math.sin(a)*.1,.12,.115,.11);}}
+ if(!real)shape(head,sphere,skin,0,-.085,.095,.105,.085,.08);
+ for(const side of [-1,1]){shape(head,sphere,hair,side*.054,.097,.136,.037,real?.006:.012,.008);if(!real)shape(head,sphere,skin,side*.08,.003,.105,.045,.048,.035);}
+ if(real){shape(head,sphere,skin,0,-.052,.145,.037,.012,.012);}
+ if(character.hair!=='bald'){const s=character.hair==='afro'?(real?1.12:1.29):character.hair==='braids'?1.07:.94;shape(head,sphere,hair,0,.19,-.025,.19*s,.12*s,.17*s);if(character.hair==='afro'&&!real)for(let i=0;i<6;i++){const a=i*PI/3;shape(head,sphere,hair,Math.cos(a)*.12,.23,Math.sin(a)*.1,.12,.115,.11);}}
  const numberMap=tex(128,128,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle=team.accent;c.font='bold 76px sans-serif';c.textAlign='center';c.fillText(String(character.number),64,91);});
  const numberMat=new THREE.MeshBasicMaterial({map:numberMap,transparent:true,depthWrite:false});
  for(const s of [-1,1]){const decal=mesh(body,new THREE.PlaneGeometry(.35,.35),numberMat,0,1.10,s*.186);if(s<0)decal.rotation.y=PI;}
@@ -53,6 +57,17 @@ function avatar(root,character,team,real,big){
  }
  const shadow=shape(root,new THREE.CircleGeometry(.34,24),new THREE.MeshBasicMaterial({color:'#151326',transparent:true,opacity:.27,depthWrite:false}),0,.012,0,1,1,1);shadow.rotation.x=-PI/2;
  const indicator=mesh(root,new THREE.RingGeometry(.32,.39,32),new THREE.MeshBasicMaterial({color:team.accent,side:THREE.DoubleSide}));indicator.rotation.x=-PI/2;indicator.position.y=.035;indicator.visible=false;
+ if(real){
+  // Taller athletic silhouette: longer femur/tibia, proportionately smaller
+  // head and broader shoulders, with feet still planted at the same origin.
+  const hipSet=new Set(legs.map(l=>l.hip));
+  for(const child of body.children){
+   if(hipSet.has(child)){child.position.y+=.15;child.scale.y=1.2;}
+   else child.position.y+=.15;
+  }
+  for(const {shoulder} of arms){shoulder.position.x*=1.09;shoulder.scale.set(1.05,1.09,1.05);}
+  const height=character.role==='C'?1.06:character.role==='G'?.97:1.02;body.scale.set(1.05,height,1.02);
+ }
  for(const pivot of [head,body,...arms.flatMap(a=>[a.shoulder,a.elbow]),...legs.flatMap(l=>[l.hip,l.knee])])mergeRigidMeshes(pivot);
  return {root,body,head,arms,legs,indicator,shadow,state:null,target:new THREE.Vector3(),angle:0};
 }
