@@ -203,6 +203,10 @@
               <label>Score limit<select data-basketball-option="scoreLimit"><option value="11">11</option><option value="21">21</option><option value="50">50</option></select></label>
             </div>
             <div id="basketballLineups" class="lineup-grid"></div>
+            <div class="basketball-volume">
+              <label for="basketballVolume" class="field-label">Effects volume (this phone) <strong id="basketballVolumeLabel">72%</strong></label>
+              <input id="basketballVolume" type="range" min="0" max="100" step="1" value="72" aria-label="Basketball effects volume"/>
+            </div>
           </div>
         </div>
         <div id="hostControls" class="host-controls hidden"><button id="startGameBtn" class="primary-btn full start-match-btn" type="button">Start Match</button><p id="launchNote" class="panel-hint"></p></div>

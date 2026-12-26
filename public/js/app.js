@@ -3,6 +3,7 @@ import { TouchControls } from './controls.js';
 import { createClientGame } from './games/registry.js';
 import { GAME_CATALOG } from './shared/gameCatalog.js';
 import { TEAMS, normalizeBasketballOptions } from './shared/tabletopBasketballRoster.js';
+import { getBasketballVolume, setBasketballVolume } from './games/basketballAudio.js';
 import { WEAPONS } from './shared/stickmanShowdownEngine.js';
 import { GameRoller } from './gameRoller.js';
 import { CITY_METRES } from './shared/crashoutScene.js';
@@ -1277,6 +1278,14 @@ els.startGameBtn.addEventListener('click', async () => {
   renderLobby();
 });
 
+const basketballVolume = document.getElementById('basketballVolume');
+const basketballVolumeLabel = document.getElementById('basketballVolumeLabel');
+basketballVolume.value = String(Math.round(getBasketballVolume()*100));
+basketballVolumeLabel.textContent = basketballVolume.value + '%';
+basketballVolume.addEventListener('input', () => {
+  setBasketballVolume(Number(basketballVolume.value)/100);
+  basketballVolumeLabel.textContent = basketballVolume.value + '%';
+});
 const basketballPanel = document.getElementById('basketballSettings');
 for (const selector of basketballPanel.querySelectorAll('[data-basketball-option^=team]')) {
   if (selector.dataset.basketballOption === 'teamSize') continue;
