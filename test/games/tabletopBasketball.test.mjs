@@ -32,3 +32,25 @@ test('presentation and big heads cannot affect fixed-step match outcome',()=>{
  for(let i=0;i<60*45;i++){a.tick(1/60);b.tick(1/60);}
  assert.deepEqual(a.getState(),b.getState());
 });
+
+test('dead-ball substitution swaps only the controlled player character without losing the controller',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},seeded(7),{teamSize:5});const p=e.players[0],old=p.characterIndex;
+ e.handleInput('host',{action:'substitute'});assert.notEqual(p.characterIndex,old);assert.equal(p.controllerId,'host');assert.equal(e.players.length,10);
+ assert.equal(new Set(e.players.filter(q=>q.team===0).map(q=>q.characterIndex)).size,5);
+ assert.equal(e.getState().players[0].characterIndex,p.characterIndex);
+});
+test('turbo drains then recovers stamina while release shoots without changing presentation',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},seeded(8),{teamSize:2,presentation:'realistic'});const p=e.players[0];
+ e.handleInput('host',{moveX:.6,moveZ:0,action:'turbo',active:true});for(let i=0;i<90;i++)e.tick(1/60);assert.ok(p.stamina<.9);
+ const remaining=p.stamina;e.handleInput('host',{moveX:0,moveZ:0,action:'turbo',active:false});for(let i=0;i<70;i++)e.tick(1/60);assert.ok(p.stamina>remaining);
+ p.x=0;p.z=6.8;e._give(p);e.handleInput('host',{shoot:true});for(let i=0;i<20;i++)e.tick(1/60);e.handleInput('host',{shoot:false});e.tick(1/60);assert.equal(e.ball.mode,'shot');assert.equal(e.ball.dunk,true);
+});
+test('host controls are authoritative and readiness is participant-bound',async()=>{
+ const {HostController}=await import('../../public/js/hostController.js');
+ let meta,start;
+ const host=new HostController({sendRelay:()=>{},getBoardScale:()=>1,onLocalGameStarted:m=>start=m,onLocalState:()=>{},onLocalReturnedLobby:()=>{},onHostRosterChange:m=>meta=m});
+ host.activate([{id:'a',name:'A'},{id:'b',name:'B'}]);host.setParticipantReadiness('a','anchored');host.setParticipantReadiness('stranger','preview');assert.deepEqual(meta.participantReadiness,{a:'anchored'});
+ host.setBasketballOptions({teamSize:5,rules:'simulation',presentation:'arcade',bigHeads:true});host.selectGame('tabletop-basketball');host.startGame(undefined,{startPaused:true});
+ assert.equal(start.config.teamSize,5);assert.equal(start.config.rules,'simulation');assert.equal(start.config.presentation,'arcade');assert.ok(start.config.bigHeads);
+ host.setBasketballOptions({teamSize:2});assert.equal(host.basketballOptions.teamSize,5);host.returnToLobby();host.syncHumanPlayers([{id:'b',name:'B'}]);assert.deepEqual(meta.participantReadiness,{});
+});
