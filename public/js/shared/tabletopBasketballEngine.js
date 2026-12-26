@@ -11,8 +11,8 @@ export class TabletopBasketballEngine{
   this.players=[];this.roster=new Map(roster.map(p=>[p.id,p]));this.inputs=new Map();this.score=[0,0];this.clock=this.options.duration;this.shotClock=this.options.rules==='simulation'?24:16;
   this.phase='playing';this.roundTime=0;this.acc=0;this.event=null;this.eventId=0;this.winner=null;this.possession=0;this.fouls=[0,0];this.lastInbound=0;this.ball={mode:'controlled',owner:null,x:0,y:.55,z:0};this.period=1;
   for(let i=0;i<this.options.teamSize;i++)for(let t=0;t<2;t++){
-   const char=this.teams[t].players[i];
-   this.players.push({id:'court-'+t+'-'+i,team:t,index:i,characterIndex:i,character:char,controllerId:null,controllerName:null,x:0,z:0,vx:0,vz:0,angle:0,stamina:1,action:'idle',actionTime:0,cooldown:0,charge:0,holdShoot:false,holdJump:false,heat:0});
+   const characterIndex=(t===0?this.options.lineupA:this.options.lineupB)[i],char=this.teams[t].players[characterIndex];
+   this.players.push({id:'court-'+t+'-'+i,team:t,index:i,characterIndex,character:char,controllerId:null,controllerName:null,x:0,z:0,vx:0,vz:0,angle:0,stamina:1,action:'idle',actionTime:0,cooldown:0,charge:0,holdShoot:false,holdJump:false,heat:0});
   }
   roster.filter(p=>!p.isBot).forEach(p=>this._assign(p));this._startPossession(0,true);
  }
