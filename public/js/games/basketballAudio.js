@@ -71,7 +71,7 @@ export class BasketballAudio {
   if(this.ctx===sound.ctx){this._target(this.bus.gain,sound.muted?0:getBasketballVolume(),.035);return !sound.muted;}
   if(sound.muted)return false;
   if(this.ctx)this._release();
-  const ctx=this.ctx=sound.ctx;
+  const ctx=this.ctx=sound.ctx;this.bankState='loading';this.bedState='loading';
   this.bus=ctx.createGain();this.bus.gain.value=getBasketballVolume();
   this.comp=ctx.createDynamicsCompressor();this.comp.threshold.value=-15;this.comp.knee.value=12;this.comp.ratio.value=this.arcade?5.5:3.6;
   this.comp.attack.value=.003;this.comp.release.value=.16;
@@ -172,7 +172,7 @@ export class BasketballAudio {
    // shorter and drier, so player calls and huge effects stay punchy.
    tail.connect(this.reverb);
   }
-  const v={src,g,eq,panner,started:t,priority};this.active.add(v);
+  const v={src,g,eq,panner,started:t,priority,group};this.active.add(v);
   src.onended=()=>this._clean(v);
   try{if(this.bank&&b===this.bank)src.start(t,offset,duration);else src.start(t);}
   catch{this._clean(v);return 0;}
@@ -190,7 +190,7 @@ export class BasketballAudio {
   if(t<this.voiceUntil&&critical){
    // Do not let voices talk over one another. Cut the reaction only for a
    // final buzzer or visible glass break.
-   for(const v of [...this.active])if(v.priority===4)this._stop(v);
+   for(const v of [...this.active])if(v.group==='voice')this._stop(v);
   }
   const key=keys[Math.floor(this.random()*keys.length)];
   const length=this._play(key,{gain:this.mix.voice,group:'voice',delay,priority:4,rate:this.arcade?1.03:1,reverb:!this.arcade});
@@ -351,7 +351,7 @@ export class BasketballAudio {
   for(const v of [...this.active])this._stop(v);
   try{this.bedSource?.stop();this.bedSource?.disconnect();this.bedGain?.disconnect();}catch{}
   for(const n of [this.court,this.crowd,this.voices,this.reverb,this.wet,this.bus,this.comp])try{n?.disconnect();}catch{}
-  this.bedSource=null;this.bedGain=null;this.bank=null;this.bedBuffer=null;this.fallback.clear();
+  this.bedSource=null;this.bedGain=null;this.reverb=null;this.wet=null;this.bank=null;this.bedBuffer=null;this.fallback.clear();
  }
  dispose(){if(this.disposed)return;this.disposed=true;this.live=false;this.motionContacts.clear();this._release();}
 }
