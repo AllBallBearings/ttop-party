@@ -54,3 +54,20 @@ test('host controls are authoritative and readiness is participant-bound',async(
  assert.equal(start.config.teamSize,5);assert.equal(start.config.rules,'simulation');assert.equal(start.config.presentation,'arcade');assert.ok(start.config.bigHeads);
  host.setBasketballOptions({teamSize:2});assert.equal(host.basketballOptions.teamSize,5);host.returnToLobby();host.syncHumanPlayers([{id:'b',name:'B'}]);assert.deepEqual(meta.participantReadiness,{});
 });
+
+test('made shot drops through rim before a dead-ball inbound without resetting everyone',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>0,{teamSize:2});const p=e.players[0];p.x=0;p.z=7;e._give(p);e._shoot(p,.67);
+ for(let i=0;i<40&&e.ball.mode==='shot';i++)e.tick(1/60);
+ assert.equal(e.ball.mode,'made');assert.equal(e.score[0],2);const y=e.ball.y;const old=e.players.map(q=>[q.x,q.z]);e.tick(.1);assert.ok(e.ball.y<y);assert.deepEqual(e.players.map(q=>[q.x,q.z]),old);
+ for(let i=0;i<60&&e.ball.mode==='made';i++)e.tick(1/60);assert.equal(e.ball.mode,'controlled');assert.equal(e.possession,1);
+});
+test('dribbling beyond the boundary causes a dead-ball turnover and inbound',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},seeded(7),{teamSize:2});const p=e.players[0];p.x=5.86;p.vx=4;e.handleInput('host',{moveX:1,moveZ:0});e.tick(1/60);
+ assert.equal(e.ball.mode,'dead');assert.equal(e.event.type,'out_of_bounds');assert.equal(e.ball.nextTeam,1);
+ for(let i=0;i<50;i++)e.tick(1/60);assert.equal(e.possession,1);assert.equal(e.ball.mode,'controlled');
+});
+test('turbo pass toward a teammate near the rim becomes an alley-oop',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>.2,{teamSize:2});const p=e.players[0],q=e.players.find(x=>x.team===p.team&&x.id!==p.id);q.x=0;q.z=7.7;
+ e.handleInput('host',{action:'turbo',active:true});e.handleInput('host',{action:'pass'});assert.equal(e.ball.mode,'pass');assert.ok(e.ball.alley);
+ for(let i=0;i<45&&e.ball.mode==='pass';i++)e.tick(1/60);assert.ok(['shot','made'].includes(e.ball.mode));
+});
