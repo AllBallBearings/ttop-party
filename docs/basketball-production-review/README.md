@@ -35,5 +35,6 @@ dunk above is a same-state comparison.
 - [Arcade tabletop](arcade-phone-tabletop.jpg) (big heads enabled on this test)
 
 The tabletop scene remains fully 3D. For Arcade only, the virtual scene uses
-a 195×422 grid at this viewport and composites with nearest-pixel sampling.
+a 244×528 grid at this viewport, supersampled 2× and joined with a narrow
+ramp so edges are pixelated without hard staircases.
 The actual camera background is kept full-resolution in AR mode.

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TabletopBasketballEngine} from '../../public/js/shared/tabletopBasketballEngine.js';
+import {TabletopBasketballEngine,COURT} from '../../public/js/shared/tabletopBasketballEngine.js';
+import {FT,CORNER_BREAK,isThreePoint} from '../../public/js/shared/basketballCourtSpec.js';
 import {normalizeBasketballOptions,TEAMS} from '../../public/js/shared/tabletopBasketballRoster.js';
 const seeded=seed=>()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
 test('fictional teams and independently normalized modes',()=>{
@@ -43,7 +44,7 @@ test('turbo drains then recovers stamina while release shoots without changing p
  const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},seeded(8),{teamSize:2,presentation:'realistic'});const p=e.players[0];
  e.handleInput('host',{moveX:.6,moveZ:0,action:'turbo',active:true});for(let i=0;i<90;i++)e.tick(1/60);assert.ok(p.stamina<.9);
  const remaining=p.stamina;e.handleInput('host',{moveX:0,moveZ:0,action:'turbo',active:false});for(let i=0;i<70;i++)e.tick(1/60);assert.ok(p.stamina>remaining);
- p.x=0;p.z=6.8;e._give(p);e.handleInput('host',{shoot:true});for(let i=0;i<20;i++)e.tick(1/60);e.handleInput('host',{shoot:false});e.tick(1/60);assert.equal(e.ball.mode,'shot');assert.equal(e.ball.dunk,true);
+ p.x=0;p.z=COURT.hoopZ-1.5;e._give(p);e.handleInput('host',{shoot:true});for(let i=0;i<20;i++)e.tick(1/60);e.handleInput('host',{shoot:false});e.tick(1/60);assert.equal(e.ball.mode,'shot');assert.equal(e.ball.dunk,true);
 });
 test('host controls are authoritative and readiness is participant-bound',async()=>{
  const {HostController}=await import('../../public/js/hostController.js');
@@ -56,7 +57,7 @@ test('host controls are authoritative and readiness is participant-bound',async(
 });
 
 test('made shot drops through rim before a dead-ball inbound without resetting everyone',()=>{
- const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>0,{teamSize:2});const p=e.players[0];p.x=0;p.z=7;e._give(p);e._shoot(p,.67);
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>0,{teamSize:2});const p=e.players[0];p.x=0;p.z=COURT.hoopZ-1.3;e._give(p);e._shoot(p,.67);
  for(let i=0;i<40&&e.ball.mode==='shot';i++)e.tick(1/60);
  assert.equal(e.ball.mode,'made');assert.equal(e.score[0],2);const y=e.ball.y;const old=e.players.map(q=>[q.x,q.z]);e.tick(.1);assert.ok(e.ball.y<y);assert.deepEqual(e.players.map(q=>[q.x,q.z]),old);
  for(let i=0;i<60&&e.ball.mode==='made';i++)e.tick(1/60);assert.equal(e.ball.mode,'controlled');assert.equal(e.possession,1);
@@ -67,7 +68,7 @@ test('dribbling beyond the boundary causes a dead-ball turnover and inbound',()=
  for(let i=0;i<50;i++)e.tick(1/60);assert.equal(e.possession,1);assert.equal(e.ball.mode,'controlled');
 });
 test('turbo pass toward a teammate near the rim becomes an alley-oop',()=>{
- const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>.2,{teamSize:2});const p=e.players[0],q=e.players.find(x=>x.team===p.team&&x.id!==p.id);q.x=0;q.z=7.7;
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>.2,{teamSize:2});const p=e.players[0],q=e.players.find(x=>x.team===p.team&&x.id!==p.id);q.x=0;q.z=COURT.hoopZ-.6;
  e.handleInput('host',{action:'turbo',active:true});e.handleInput('host',{action:'pass'});assert.equal(e.ball.mode,'pass');assert.ok(e.ball.alley);
  for(let i=0;i<45&&e.ball.mode==='pass';i++)e.tick(1/60);assert.ok(['shot','made'].includes(e.ball.mode));
 });
@@ -80,11 +81,11 @@ test('selected lineups configure actual court identities and repair duplicate/in
  assert.deepEqual(normalizeBasketballOptions({teamSize:5,lineupA:[5]}).lineupA,[5,0,1,2,3]);
 });
 
-test('body spacing and padded basket support clearance keep athletes out of overlapping geometry',()=>{
+test('body spacing holds under the basket and goal supports stand off the playing floor',()=>{
  const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},seeded(4),{teamSize:2});
- for(const [i,p] of e.players.entries()){p.x=(i-1.5)*.001;p.z=9.1;p.vx=0;p.vz=0;}
+ for(const [i,p] of e.players.entries()){p.x=(i-1.5)*.001;p.z=COURT.depth/2-.2;p.vx=0;p.vz=0;}
  for(let i=0;i<6;i++)e.tick(1/60);
- for(const p of e.players){assert.ok(Math.abs(p.x)>=.85 || Math.abs(p.z)<=8.841);}
+ for(const p of e.players){assert.ok(Math.abs(p.z)<=COURT.depth/2);}
  for(let i=0;i<e.players.length;i++)for(let j=i+1;j<e.players.length;j++){
   const a=e.players[i],b=e.players[j];assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.58);
  }
@@ -102,4 +103,23 @@ test('shot and pass gather retain the ball, emit on measured release, and remain
   while(f.ball.owner===q.id&&ticks++<50)f.tick(1/60);
   assert.equal(f.ball.owner,null);assert.equal(f.event.type,'pass');assert.equal(f.ball.arcTime,0);assert.ok(f.ball.from.y>1.2);
  }
+});
+
+test('court geometry matches published full-court dimensions at one uniform scale',()=>{
+ const near=(units,feet)=>assert.ok(Math.abs(units/FT-feet)<.01,units/FT+' ft, expected '+feet);
+ near(COURT.width,50);near(COURT.depth,94);near(COURT.rimY,10);
+ near(COURT.depth/2-COURT.boardZ,4);near(COURT.depth/2-COURT.hoopZ,5.25);
+ near(COURT.three,23.75);near(COURT.cornerThree,22);near(COURT.laneHalf*2,16);
+ near(COURT.boardZ-COURT.freeThrowZ,15);
+ // Rolling base (half-depth .5) is entirely behind the baseline.
+ assert.ok(COURT.supportZ-.5>COURT.depth/2);
+});
+test('scored three-point line is the painted one, including the shorter corners',()=>{
+ for(const s of [-1,1]){
+  assert.equal(isThreePoint(COURT.cornerThree+.05,s*COURT.hoopZ,s),true);
+  assert.equal(isThreePoint(COURT.cornerThree-.05,s*COURT.hoopZ,s),false);
+  assert.equal(isThreePoint(0,s*(COURT.hoopZ-COURT.three-.05),s),true);
+  assert.equal(isThreePoint(0,s*(COURT.hoopZ-COURT.three+.05),s),false);
+ }
+ assert.ok(Math.abs(Math.hypot(COURT.cornerThree,CORNER_BREAK)-COURT.three)<1e-9,'corner line meets the arc');
 });

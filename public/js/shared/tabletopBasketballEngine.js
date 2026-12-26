@@ -1,6 +1,7 @@
 import { TEAMS,getTeam,normalizeBasketballOptions } from './tabletopBasketballRoster.js';
 
-export const COURT={width:12,depth:19,rimY:2.5,hoopZ:8.3,three:4.65};
+import { COURT,isThreePoint } from './basketballCourtSpec.js';
+export { COURT };
 const DT=1/60,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),dir=t=>t===0?1:-1;
 const hoop=t=>({x:0,z:COURT.hoopZ*dir(t),y:COURT.rimY});
 const finite=v=>Number.isFinite(v)?v:0;
@@ -39,7 +40,7 @@ export class TabletopBasketballEngine{
   this.inputs.set(id,i);
  }
  _pass(p,i={}){if(this.ball.owner!==p.id||p.cooldown>0||this.ball.gatherRemaining>0)return;let candidates=this.players.filter(q=>q.team===p.team&&q.id!==p.id);const len=Math.hypot(i.moveX||0,i.moveZ||0);candidates.sort((a,b)=>{const f=q=>len>.25?((q.x-p.x)*i.moveX+(q.z-p.z)*i.moveZ)/(Math.max(.01,dist(p,q))*len):dir(p.team)*(q.z-p.z)-dist(p,q)*.15+(!p.controllerId&&q.controllerId?2.5:0)+Math.min(2.2,...this.players.filter(op=>op.team!==p.team).map(op=>dist(op,q)))*.8;return f(b)-f(a)});const q=candidates[0];if(!q)return;const alley=Boolean(i.turbo&&dist(q,hoop(p.team))<2.4);const release=this.options.rules==='simulation'?.20:.11,startY=this.ball.y;this.ball={mode:'pass',alley,owner:p.id,x:this.ball.x,y:startY,z:this.ball.z,from:{x:p.x,y:1.25,z:p.z},to:q.id,arcTime:0,duration:clamp(dist(p,q)/12,.18,.55),team:p.team,gatherRemaining:release,gatherDuration:release,gatherStartY:startY,releaseY:1.25,gatherer:p.id};this._action(p,'pass',release+.32,release);p.cooldown=release+.35;}
- _shoot(p,charge=.65){if(this.ball.owner!==p.id||p.cooldown>0||this.ball.gatherRemaining>0)return;const h=hoop(p.team),d=dist(p,h);if(d>13)return;const sim=this.options.rules==='simulation',dunk=d<(sim?1.6:2.3),points=d>COURT.three?3:2;const contest=this.players.filter(q=>q.team!==p.team&&dist(p,q)<1.4).length;
+ _shoot(p,charge=.65){if(this.ball.owner!==p.id||p.cooldown>0||this.ball.gatherRemaining>0)return;const h=hoop(p.team),d=dist(p,h);if(d>13)return;const sim=this.options.rules==='simulation',dunk=d<(sim?1.6:2.3),points=isThreePoint(p.x,p.z,dir(p.team))?3:2;const contest=this.players.filter(q=>q.team!==p.team&&dist(p,q)<1.4).length;
   const timing=1-Math.min(1,Math.abs(charge-.67)*1.45);
   let prob=clamp((dunk?.91:.72)-d*.041+(p.character.shoot-.7)*.3+(timing-.5)*.27-contest*(sim?.14:.07)+(sim?-.05:.13)+(p.heat>=3?.13:0),.09,.98);
   const success=this.random()<prob;
@@ -51,10 +52,10 @@ export class TabletopBasketballEngine{
  _steal(p){if(p.cooldown>0||this.roundTime-this.lastInbound<.55)return;const q=this.players.find(q=>q.id===this.ball.owner);if(!q||q.team===p.team||dist(p,q)>(this.options.rules==='arcade'?1.35:1.02))return;this._action(p,'steal',.3);p.cooldown=.65;if(this.random()<(this.options.rules==='arcade'?.36:.23)*p.character.defense){this._give(p);this._emit('steal',{team:p.team});}else if(this.options.rules==='simulation'&&this.random()<.15){this.fouls[p.team]++;const offense=q.team;this._queueInbound(offense,'foul');this._emit('foul',{team:p.team,player:p.id});}}
  _block(p){this._action(p,'block',.52);p.cooldown=.45;if(this.ball.mode==='shot'&&!this.ball.owner&&p.team!==this.ball.team&&this.ball.arcTime<.34&&dist(p,this.ball)<1.5&&this.random()<.65*p.character.defense){this._emit('block',{team:p.team});this.ball={mode:'loose',x:this.ball.x,y:this.ball.y,z:this.ball.z,vy:1.8,vx:1.3,vz:-dir(p.team)*1.7,looseTime:0};}}
  _ai(p,dt){const b=this.ball,owns=b.owner===p.id,h=hoop(p.team),isOffense=this.possession===p.team;let x,z;
-  if(owns){const d=dist(p,h);x=h.x;z=h.z-dir(p.team)*.7;if(p.cooldown<=0&&this.players.some(q=>q.team===p.team&&q.controllerId&&q.id!==p.id&&dist(q,h)<d+2)&&this.random()<dt*.9){this._pass(p);return {moveX:0,moveZ:0};}if(p.cooldown<=0&&d<5.4&&this.random()<dt*(d<2?4.1:1.4)){this._shoot(p,.6+this.random()*.14);return{moveX:0,moveZ:0};}if(p.cooldown<=0&&d>4&&this.random()<dt*.34){this._pass(p);return{moveX:0,moveZ:0};}}
+  if(owns){const d=dist(p,h);x=h.x;z=h.z-dir(p.team)*.7;if(p.cooldown<=0&&this.players.some(q=>q.team===p.team&&q.controllerId&&q.id!==p.id&&dist(q,h)<d+2)&&this.random()<dt*.9){this._pass(p);return {moveX:0,moveZ:0};}if(p.cooldown<=0&&d<6.4&&this.random()<dt*(d<2?4.1:1.4)){this._shoot(p,.6+this.random()*.14);return{moveX:0,moveZ:0};}if(p.cooldown<=0&&d>4&&this.random()<dt*.34){this._pass(p);return{moveX:0,moveZ:0};}}
   else if(b.mode==='pass'&&b.to===p.id){x=b.alley?h.x:p.x;z=b.alley?h.z-dir(p.team)*.55:p.z;}
   else if(b.mode==='loose'||b.mode==='pass'&&!isOffense){x=b.x;z=b.z;}
-  else if(isOffense){const handler=this.players.find(q=>q.id===b.owner);const ahead=handler?handler.z*dir(p.team):0;const lane=p.index===0?0:(p.index%2===0?1:-1)*(p.index<3?3.3:1.8);x=lane;z=clamp(ahead+(p.index<3?2.4:4),-6,7)*dir(p.team);if(handler&&dist(p,handler)<1.3){x=clamp(p.x+(p.x<=handler.x?-1:1)*2,-4.6,4.6);z=handler.z+dir(p.team)*2.8;}}
+  else if(isOffense){const handler=this.players.find(q=>q.id===b.owner);const ahead=handler?handler.z*dir(p.team):0;const lane=p.index===0?0:(p.index%2===0?1:-1)*(p.index<3?3.3:1.8);x=lane;z=clamp(ahead+(p.index<3?2.4:4),-7.2,8.6)*dir(p.team);if(handler&&dist(p,handler)<1.3){x=clamp(p.x+(p.x<=handler.x?-1:1)*2,-4.6,4.6);z=handler.z+dir(p.team)*2.8;}}
   else{const opponent=this.players.find(q=>q.team!==p.team&&q.index===p.index);const q=opponent||b;x=q.x*.9;z=q.z-dir(q.team??(1-p.team))*.64;if(dist(p,b)<1.1&&p.cooldown<=0&&this.random()<dt*(this.difficulty==='hard'?2.3:1.0))this._steal(p);}
   const dx=x-p.x,dz=z-p.z,l=Math.hypot(dx,dz);return{moveX:l>.18?dx/Math.max(1,l):0,moveZ:l>.18?dz/Math.max(1,l):0,turbo:owns&&p.stamina>.55&&l>3};
  }
@@ -74,11 +75,10 @@ export class TabletopBasketballEngine{
    const nx=p.x+p.vx*dt,nz=p.z+p.vz*dt;if(owns&&p.controllerId&&(Math.abs(nx)>COURT.width/2-.14||Math.abs(nz)>COURT.depth/2-.14)){this._queueInbound(1-p.team,'out_of_bounds');return;}p.x=clamp(nx,-COURT.width/2+.15,COURT.width/2-.15);p.z=clamp(nz,-COURT.depth/2+.15,COURT.depth/2-.15);if(gathering){const target=this.ball.mode==='shot'?hoop(p.team):this.players.find(q=>q.id===this.ball.to);if(target)p.angle=Math.atan2(target.x-p.x,target.z-p.z);}else if(Math.hypot(p.vx,p.vz)>.2)p.angle=Math.atan2(p.vx,p.vz);
   }
   // Body-radius spacing: resolve crowded paint in several deterministic
-  // passes, and keep players outside the padded stanchion footprint.
+  // passes. The goal supports stand on the apron, beyond the baseline.
   // This preserves authoritative engine coordinates across all clients.
   const constrain=p=>{
-   p.x=clamp(p.x,-5.85,5.85);p.z=clamp(p.z,-9.35,9.35);
-   if(Math.abs(p.x)<.85&&Math.abs(p.z)>8.84)p.z=Math.sign(p.z)*8.84;
+   p.x=clamp(p.x,-COURT.width/2+.15,COURT.width/2-.15);p.z=clamp(p.z,-COURT.depth/2+.15,COURT.depth/2-.15);
   };
   const radius=p=>p.character.role==='C'?.43:p.character.role==='F'?.40:.37;
   for(let pass=0;pass<4;pass++){
@@ -97,12 +97,12 @@ export class TabletopBasketballEngine{
    if(b.gatherRemaining<=1e-6){b.gatherRemaining=0;b.owner=null;b.from={x:b.x,y:b.y,z:b.z};b.arcTime=0;this._emit(b.mode==='shot'?(b.dunk?'dunk':'shot'):(b.alley?'alley_oop':'pass'),{team:b.team,player:p.id});}
    return;
   }
-  if(b.mode==='controlled'){const p=this.players.find(p=>p.id===b.owner);if(p){const charge=p.charge>0,side=charge?0:.15,front=charge?.30:.38;b.x=p.x+Math.sin(p.angle)*front-Math.cos(p.angle)*side;b.z=p.z+Math.cos(p.angle)*front+Math.sin(p.angle)*side;if(charge){b.y=1.0+p.charge*.25;b.dribblePhase=.5;}else{const rate=(this.options.rules==='simulation'?1.78:2.18)+Math.min(.55,Math.hypot(p.vx,p.vz)*.10);b.dribblePhase=((b.dribblePhase??.5)+dt*rate)%1;const t=b.dribblePhase;b.y=.18+4*t*(1-t)*.77;}}}
+  if(b.mode==='controlled'){const p=this.players.find(p=>p.id===b.owner);if(p){const charge=p.charge>0,side=charge?0:.15,front=charge?.30:.38;b.x=p.x+Math.sin(p.angle)*front-Math.cos(p.angle)*side;b.z=p.z+Math.cos(p.angle)*front+Math.sin(p.angle)*side;if(charge){b.y=1.0+p.charge*.25;b.dribblePhase=.5;}else{const rate=(this.options.rules==='simulation'?1.78:2.18)+Math.min(.55,Math.hypot(p.vx,p.vz)*.10);b.dribblePhase=((b.dribblePhase??.5)+dt*rate)%1;const t=b.dribblePhase;b.y=.12+4*t*(1-t)*.83;}}}
   else if(b.mode==='pass'){const to=this.players.find(p=>p.id===b.to);b.arcTime+=dt;const t=clamp(b.arcTime/b.duration,0,1);if(to){b.x=b.from.x+(to.x-b.from.x)*t;b.z=b.from.z+(to.z-b.from.z)*t;b.y=1+Math.sin(t*Math.PI)*(b.alley?2:.55);const defender=this.players.find(q=>q.team!==b.team&&dist(q,b)<.48&&b.y<1.45&&t>.15&&t<.85);if(defender&&this.random()<dt*(this.options.rules==='simulation'?2.1:1.1)){this._give(defender);this._emit('intercept',{team:defender.team});return;}if(t>=1){this._give(to);if(b.alley&&dist(to,hoop(to.team))<2.4){to.cooldown=0;this._shoot(to,.76);}}}}
   else if(b.mode==='shot'){b.arcTime+=dt;const t=clamp(b.arcTime/b.duration,0,1);b.x=b.from.x+(b.target.x-b.from.x)*t;b.z=b.from.z+(b.target.z-b.from.z)*t;b.y=b.from.y+(b.target.y-b.from.y)*t+Math.sin(t*Math.PI)*(b.dunk?.4:1.8);
    if(t>=1){const shooter=this.players.find(p=>p.id===b.shooter);if(b.success){this.score[b.team]+=b.points;if(shooter)shooter.heat++;this.ball={mode:'made',owner:null,x:b.target.x,y:COURT.rimY,z:b.target.z,deadTime:0,nextTeam:1-b.team};this._emit('score',{team:b.team,points:b.points,dunk:b.dunk});}
     else{if(shooter)shooter.heat=0;this.shotClock=this.options.rules==='simulation'?14:12;this.ball={mode:'loose',x:b.x,y:b.y,z:b.z,vx:(this.random()-.5)*3,vz:-dir(b.team)*2.2,vy:1.2,looseTime:0};this._emit('miss',{team:b.team});}}}
-  else if(b.mode==='loose'){b.looseTime+=dt;b.x+=b.vx*dt;b.z+=b.vz*dt;if(Math.abs(b.x)>COURT.width/2||Math.abs(b.z)>COURT.depth/2){b.x=clamp(b.x,-COURT.width/2,COURT.width/2);b.z=clamp(b.z,-COURT.depth/2,COURT.depth/2);this._queueInbound(1-this.possession,'out_of_bounds');return;}b.vy-=8.5*dt;b.y=Math.max(.18,b.y+b.vy*dt);if(b.y===.18){b.vy=Math.max(0,-b.vy*.48);b.vx*=.92;b.vz*=.92;}const q=[...this.players].sort((a,p)=>dist(a,b)-dist(p,b))[0];if((dist(q,b)<.9&&b.y<1.8)||b.looseTime>2.6)this._give(q);}
+  else if(b.mode==='loose'){b.looseTime+=dt;b.x+=b.vx*dt;b.z+=b.vz*dt;if(Math.abs(b.x)>COURT.width/2||Math.abs(b.z)>COURT.depth/2){b.x=clamp(b.x,-COURT.width/2,COURT.width/2);b.z=clamp(b.z,-COURT.depth/2,COURT.depth/2);this._queueInbound(1-this.possession,'out_of_bounds');return;}b.vy-=8.5*dt;b.y=Math.max(.12,b.y+b.vy*dt);if(b.y===.12){b.vy=Math.max(0,-b.vy*.48);b.vx*=.92;b.vz*=.92;}const q=[...this.players].sort((a,p)=>dist(a,b)-dist(p,b))[0];if((dist(q,b)<.9&&b.y<1.8)||b.looseTime>2.6)this._give(q);}
  }
  getState(){return {gameId:'tabletop-basketball',phase:this.phase,roundTime:this.roundTime,clock:Math.max(0,this.clock),shotClock:Math.max(0,this.shotClock),score:[...this.score],fouls:[...this.fouls],period:this.period,possess:this.possession,winner:this.winner,winnerName:this.winner==null?null:this.teams[this.winner].name,players:this.players.map(p=>({id:p.id,team:p.team,index:p.index,characterIndex:p.characterIndex,controllerId:p.controllerId,name:p.controllerName||p.character.name,x:p.x,z:p.z,vx:p.vx,vz:p.vz,angle:p.angle,stamina:p.stamina,action:p.action,actionTime:p.actionTime,actionDuration:p.actionDuration,actionRelease:p.actionRelease,actionId:p.actionId,charge:p.charge,heat:p.heat})),ball:{...this.ball},event:this.event};}
 }

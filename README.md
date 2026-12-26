@@ -31,8 +31,8 @@ A separate full-court tabletop game, letting you mix **2-on-2 or 5-on-5**, **Arc
 3. Start the match. Use the camera-relative stick to move; on offense hold/release **SHOOT** for shot timing, **JUKE** to change direction, **PASS**, **TURBO** and **SWITCH**. Near the rim shots can become dunks; turbo passes into the lane can become alley-oops. On defense use **BLOCK**, **STEAL**, turbo and switch. 5-on-5 supports substitutions at dead ball. Keyboard: WASD/arrows, Space for juke/block, F for shoot/steal, E pass, Shift turbo, Q switch, R substitute.
 
 The production redesign deliberately separates the styles. **Arcade** now
-has a separate 3D coin-op court and saturated arena artwork, a low-resolution
-nearest-sampled virtual framebuffer and palette, pixel-font individual turbo
+has a separate 3D coin-op court and saturated arena artwork, a smooth-pixel
+virtual framebuffer (supersampled cells, soft cell joins) and palette, pixel-font individual turbo
 meters, fire trails, strong impact flashes and conditional glass bursts.
 The AR camera background remains full resolution. **Realistic** uses PBR
 surface shading, a consistent home-court identity and courtside equipment,
@@ -44,6 +44,12 @@ engine implements timed gather/release, dribble and foot/hand contact
 approximation independently of presentation. Audio uses real CC0 court
 recordings, separate crowd beds and mixes, original PA speech and event
 transients (no music or gameplay audio from third-party titles).
+Court geometry lives in `public/js/shared/basketballCourtSpec.js` (94 × 50 ft
+layout at one scale) and is read by the engine, both floors and the goals.
+Logos face the main TV sideline. `basketballFloor.js` paints the hardwood and
+adds a planar reflection that switches itself off on slow devices. Touch
+controls use a gamepad layout: stick left, a four-button diamond right, turbo
+on the right shoulder.
 The **TV CAM** / **TABLE** button toggles a ball-tracking camera in camera-free
 3D View only; AR still tracks the physical tabletop.
 

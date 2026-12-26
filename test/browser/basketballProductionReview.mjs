@@ -36,8 +36,8 @@ try{
     // state, not a fabricated scoreboard. Place the initial drive at the wing
     // and seed the provider so both visual modes execute the same play.
     e.players.forEach((p,i)=>{p.vx=0;p.vz=0;p.cooldown=0;p.action='idle';p.actionTime=0;p.heat=0;p.holdShoot=false;p.holdJump=false;p.charge=0;p.angle=0;
-      p.x=[-.5,2.1,-2.6,3.4][i];p.z=[4.2,3.2,5.3,5.8][i];});
-    me.x=-.5;me.z=5.1;me.heat=2;me.angle=0;e.score=[0,0];e.clock=180;e.shotClock=16;e.roundTime=0;e.acc=0;e.eventId=0;e.random=()=>.99;e._give(me);
+      p.x=[-.5,2.1,-2.6,3.4][i];p.z=[4.2,3.2,5.3,5.8][i]+1.72;});
+    me.x=-.5;me.z=6.82;me.heat=2;me.angle=0;e.score=[0,0];e.clock=180;e.shotClock=16;e.roundTime=0;e.acc=0;e.eventId=0;e.random=()=>.99;e._give(me);
     e._emit('inbound',{team:me.team});h.broadcastState();g.broadcastCamera=true;
     // Reset interpolation from a prior random match, retain actual geometry.
     for(const v of g.avatars.values()){v.root.position.copy(v.target);v.root.rotation.y=v.state.angle;}
@@ -59,7 +59,7 @@ try{
     e.tick(1/24);h.broadcastState();g.update(1/24);
     // Identical framing, roster, heads and rules; camera is a fixed TV
     // shot into the paint. Physical AR is not modified.
-    const eye=t.previewCamera.position.clone().set(7.8,3.55,5.25),target=eye.clone().set(0,.93,5.85);
+    const eye=t.previewCamera.position.clone().set(8.6,3.9,6.1),target=eye.clone().set(0,.95,7.35);
     t.update(1/24,{eye,target,sky:g.real?0x10131c:0x080518});
     return {x:me.x,z:me.z,score:[...e.score],ball:{mode:e.ball.mode,x:e.ball.x,y:e.ball.y,z:e.ball.z},event:e.event?.type,dunk:e.event?.dunk,shards:g.impactFX.active.filter(f=>!f.sprite).length,frame:render?t.renderer.domElement.toDataURL('image/jpeg',.82):null};
    },{i,render});
