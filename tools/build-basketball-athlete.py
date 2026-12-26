@@ -139,6 +139,41 @@ bpy.context.view_layer.objects.active=obj
 obj.select_set(True)
 dec=obj.modifiers.new('Mobile mesh optimization','DECIMATE');dec.ratio=.83;dec.use_collapse_triangulate=True
 bpy.ops.object.modifier_apply(modifier=dec.name)
+# Three independent fictional face composites using the official CC0 MPFB
+# sculpt targets. Transfer their displacement onto the optimized clothed mesh
+# after decimation, preserving the same skeleton/skin weights. Keep the scalp
+# edge stable for original hairstyles and the neck stable for the stock rig.
+face_composites={
+ 'angular':[('head/head-square',.53),('chin/chin-bones-incr',.45),('chin/chin-prominent-incr',.38),('nose/nose-scale-depth-incr',.48),('mouth/mouth-upperlip-volume-decr',.28)],
+ 'rounded':[('head/head-round',.42),('chin/chin-width-incr',.62),('nose/nose-width2-incr',.68),('mouth/mouth-upperlip-volume-incr',.35),('mouth/mouth-scale-horiz-incr',.30)],
+ 'long':[('head/head-rectangular',.38),('chin/chin-height-incr',.53),('nose/nose-scale-vert-incr',.55),('nose/nose-width2-decr',.36),('mouth/mouth-scale-horiz-decr',.37)]
+}
+face_indices=[i for i in ids if i not in generated and verts[i].z>1.45]
+face_tree=KDTree(len(face_indices))
+for i in face_indices:face_tree.insert(verts[i],i)
+face_tree.balance()
+basis=obj.shape_key_add(name='Basis',from_mix=False)
+for name,parts in face_composites.items():
+    delta={}
+    for path,strength in parts:
+        for l in gzip.open(ROOT+'/targets/'+path+'.target.gz','rt'):
+            v=l.split()
+            if len(v)==4:
+                k=int(v[0]);dx,dy,dz=map(float,v[1:]);d=Vector((dx/10,-dz/10,dy/10))*strength
+                if k in delta:delta[k]+=d
+                else:delta[k]=d
+    key=obj.shape_key_add(name=name,from_mix=False);changed=0
+    for i,v in enumerate(obj.data.vertices):
+        co=v.co
+        if co.z<1.47 or co.z>1.73:continue
+        w=smoothstep(1.47,1.51,co.z)*(1-smoothstep(1.67,1.73,co.z))
+        # KD interpolation is exact on retained vertices, smooth on edge-collapse
+        # positions that no longer match the original base topology.
+        nearby=face_tree.find_n(co,3);tot=0.;d=Vector((0,0,0))
+        for _,idx,distance in nearby:
+            k=1/(distance*distance+1e-7);tot+=k;d+=delta.get(idx,Vector((0,0,0)))*k
+        if tot and d.length>1e-7:key.data[i].co=co+d*(w/tot);changed+=1
+    print('FACE MORPH',name,changed)
 mod=obj.modifiers.new('Stock game-engine skin','ARMATURE');mod.object=arm;obj.parent=arm
 # No nudity is exported as a separate asset; jersey, shorts, socks, shoes
 # are baked material slots with original garment coverage.
