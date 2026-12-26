@@ -22,6 +22,27 @@ The Pages workflow publishes only `public/`. Both recovery options work with the
 
 - **AR Engine (`public/lib/plinth/`)**: **Plinth**, a reusable web AR library modelled on how 8th Wall's engine works. It provides frame-synchronized camera rendering, IMU-seeded visual tracking that keeps the board fixed when the QR leaves view or you walk around the table, automatic metric scale from the printed QR, tap-to-place on the table for solo play, and gestures. See [`public/lib/plinth/README.md`](public/lib/plinth/README.md) and the research notes in [`docs/RESEARCH.md`](public/lib/plinth/docs/RESEARCH.md). Try the standalone demo at `/lib/plinth/examples/place.html`.
 
+## Rim Rivals — 3D basketball (development)
+
+A separate full-court tabletop game, letting you mix **2-on-2 or 5-on-5**, **Arcade or Simulation rules**, **Arcade or Realistic presentation**, and **normal or big heads**. Choose original fictional home and away teams and individual starters. Open positions are automatically filled by AI; up to eight connected humans can participate under the current room limit. Extra humans beyond the active slots can observe.
+
+1. Enter a display name in **Session & Table**. Invite friends with **Invite QR**. Each phone scans the separate printed tabletop anchor, or chooses **3D View** for a regular camera-free experience.
+2. The host selects **Rim Rivals** in **Game Setup**, sets team size, rules, art style, head size, teams, lineup, match duration and score cap. Guests see the host's settings and can place their board while waiting.
+3. Start the match. Use the camera-relative stick to move; on offense hold/release **SHOOT** for shot timing, **JUKE** to change direction, **PASS**, **TURBO** and **SWITCH**. Near the rim shots can become dunks; turbo passes into the lane can become alley-oops. On defense use **BLOCK**, **STEAL**, turbo and switch. 5-on-5 supports substitutions at dead ball. Keyboard: WASD/arrows, Space for juke/block, F for shoot/steal, E pass, Shift turbo, Q switch, R substitute.
+
+The current development branch includes procedurally articulated 3D players and original team-themed courts. High-fidelity player meshes, animation, complete simulation tuning and physical-device performance remain on the [living development plan](docs/TABLETOP_BASKETBALL_PLAN.md). Deployment alone is not a physical AR test.
+
+### New browser smoke tests
+
+Run these with Playwright and Chromium installed, optionally setting `CHROMIUM_PATH` to an available executable. The scripts start isolated local servers.
+
+```bash
+node test/browser/sessionLobby.mjs     # two browser contexts, invite, options, input, rematch
+node test/browser/basketballAnchor.mjs # synthetic QR placement, shared board retained
+node test/browser/gameLaunches.mjs     # existing + new game launch regression
+node test/browser/hostRecovery.mjs    # session recovery and synthetic camera
+```
+
 ## Crashout on mobile
 
 Open [Crashout on GitHub Pages](https://allballbearings.github.io/ttop-party/crashout.html) after the Pages workflow has deployed this branch from main. No installation or printed QR is required.
