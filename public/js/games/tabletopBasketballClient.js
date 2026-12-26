@@ -30,7 +30,7 @@ function avatar(root,character,team,real,big){
  for(const side of [-1,1]){shape(body,new THREE.CapsuleGeometry(.024,.36,4,8),accent,side*.187,1.08,0,1,1,1);}
  shape(body,sphere,cloth,0,1.29,0,.261,.115,.17);
  shape(body,new THREE.CylinderGeometry(.20,.22,.21,12),cloth,0,.79,0,1,1,.8);
- shape(body,sphere,skin,0,1.42,0,.10,.13,.10);
+ shape(body,sphere,skin,0,1.415,0,real?.072:.10,real?.095:.13,real?.075:.10);
  const head=group(body,0,1.59,0);head.scale.setScalar(big?1.47:real?.78:.92);
  if(real){
   const sculpt=new THREE.SphereGeometry(1,32,24),pos=sculpt.attributes.position;
@@ -130,8 +130,8 @@ export class TabletopBasketballClient{
  getHudPlayers(s){const mm=Math.floor(s.clock/60),ss=String(Math.ceil(s.clock)%60).padStart(2,'0');return this.config.teams.map((t,i)=>({id:'team-'+i,name:t.name+' '+s.score[i]+(i===0?' · '+mm+':'+ss:' · '+Math.ceil(s.shotClock)+'s'),color:t.color,hp:s.score[i],maxHp:this.config.scoreLimit,alive:true}));}
  update(dt){if(document.body.classList.contains('play-ui-hidden'))this.controlElement.style.visibility='hidden';else this.controlElement.style.visibility='visible';this.clock+=dt;const a=1-Math.exp(-dt*16);for(const v of this.avatars.values()){const p=v.state;if(!p)continue;v.root.position.lerp(v.target,a);let angle=p.angle-v.root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));v.root.rotation.y+=angle*a;const speed=Math.hypot(p.vx,p.vz),run=Math.min(1,speed/3),t=this.clock*(5+speed*.9)+p.index;let jump=0;
     if(['shoot','dunk','block'].includes(p.action))jump=Math.sin(Math.min(1,p.actionTime/.5)*PI/2)*(p.action==='dunk'?.62:.28);
-    v.body.position.y=jump+Math.abs(Math.sin(t))*run*.025;v.body.rotation.x=-run*.10;v.body.rotation.z=p.action==='juke'||p.action==='spin'?Math.sin(this.clock*16)*.2:0;
-    for(let j=0;j<2;j++){const sign=j?-1:1,swing=Math.sin(t)*sign*run;v.legs[j].hip.rotation.x=swing*.52;v.legs[j].knee.rotation.x=Math.max(0,-swing)*.55;v.arms[j].shoulder.rotation.x=-swing*.44;v.arms[j].shoulder.rotation.z=sign*.12;v.arms[j].elbow.rotation.x=-.4;
+    v.body.position.y=jump-(this.real?.032:0)+Math.abs(Math.sin(t))*run*.025;v.body.rotation.x=-(this.real?.045:0)-run*.10;v.body.rotation.z=p.action==='juke'||p.action==='spin'?Math.sin(this.clock*16)*.2:0;
+    for(let j=0;j<2;j++){const sign=j?-1:1,swing=Math.sin(t)*sign*run;v.legs[j].hip.rotation.x=swing*.52-(this.real?.13:.05);v.legs[j].knee.rotation.x=Math.max(0,-swing)*.55+(this.real?.19:.05);v.arms[j].shoulder.rotation.x=-swing*.44-.15;v.arms[j].shoulder.rotation.z=sign*.12;v.arms[j].elbow.rotation.x=-.4;
       if(['shoot','dunk','block'].includes(p.action)){v.arms[j].shoulder.rotation.x=-2.7;v.arms[j].elbow.rotation.x=-.16;}else if(p.action==='pass'){v.arms[j].shoulder.rotation.x=-1.35;v.arms[j].elbow.rotation.x=-.15;}else if(this.state?.ball.owner===p.id&&j===0){v.arms[j].shoulder.rotation.x=-.55+Math.sin(t*2)*.2;v.arms[j].elbow.rotation.x=-.45;}
     }
    }
