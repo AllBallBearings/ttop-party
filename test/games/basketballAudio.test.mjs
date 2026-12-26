@@ -89,3 +89,13 @@ test('authored motion contacts suppress synthetic footsteps and landings',()=>{
  for(let i=22;i<44;i++){s.roundTime=i*.055;mix.update(s);}
  assert.ok(hits.filter(k=>k==='step').length>1);mix.dispose();
 });
+
+test('crowd reactions add persistent pressure rather than fading under speech',()=>{
+ const mix=new BasketballAudio({arcade:true});mix.ctx={currentTime:0};mix._ensure=()=>true;mix._play=()=>.2;mix._court=()=>{};mix._comment=()=>{};
+ const levels=[];mix._bed=(n)=>levels.push(n);mix.live=true;mix._crowd('cheer',mix.mix.cheer);
+ assert.ok(mix.crowdEnergy>.5);
+ const s=state(1,'inbound',1,1);s.phase='playing';s.ball.mode='shot';s.score=[20,19];s.clock=12;
+ mix.voiceUntil=99;mix.update(s);
+ assert.ok(levels.at(-1)>1.25);
+ mix.dispose();
+});

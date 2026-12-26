@@ -43,9 +43,9 @@ try {
   await page.waitForFunction(()=>window.__basketballAudioProbe.keys.some(k=>k.source==='sample'&&['bounce','bounce_far','step','catch','rim','net'].includes(k.key)),null,{timeout:30000});
   const result=await page.evaluate(()=>{
    const p=window.__basketballAudioProbe,m=p.mix;
-   return {duration:m.bank.duration,bedDuration:m.bedBuffer.duration,loop:m.bedSource.loop,arcade:m.arcade,keys:[...new Set(p.keys.filter(k=>k.source==='sample').map(k=>k.key))],active:m.active.size};
+   return {duration:m.bank.duration,bankChannels:m.bank.numberOfChannels,bedDuration:m.bedBuffer.duration,bedChannels:m.bedBuffer.numberOfChannels,loop:m.bedSource.loop,arcade:m.arcade,keys:[...new Set(p.keys.filter(k=>k.source==='sample').map(k=>k.key))],active:m.active.size};
   });
-  assert.ok(result.duration>55);assert.ok(result.bedDuration>6);assert.ok(result.loop);assert.equal(result.arcade,mode==='arcade');assert.ok(result.active<=24);
+  assert.ok(result.duration>60);assert.equal(result.bankChannels,2);assert.ok(result.bedDuration>13);assert.equal(result.bedChannels,2);assert.ok(result.loop);assert.equal(result.arcade,mode==='arcade');assert.ok(result.active<=24);
   assert.deepEqual(errors,[]);
   console.log('PASS real app audio',mode,result);
   if(process.env.BASKETBALL_AUDIO_DEMOS){
