@@ -108,6 +108,35 @@ function pick(p,owns,defending,speed,ball){
  if(defending)return speed>.45?'defense':'guard';
  return speed>.45?'run':'idle';
 }
+// Dunk flight over the captured approach: rise to the ring, throw it down with
+// one or two hands, hang, drop. Height is solved from the player's own reach,
+// so a 6'2" guard visibly climbs higher than a 7'1" centre.
+const DUNKS=['tomahawk','twoHand','windmill'],RIM=2.4;
+function poseDunk(v,s,p,ball){
+ const total=p.actionDuration,release=p.actionRelease||total*.5,t=clamp(total-p.actionTime,0,total),k=v.model.scale.y;
+ const style=DUNKS[(p.actionId+p.index)%DUNKS.length],arcade=!v.real,takeoff=release*.26,land=total;
+ const reach=v.height*1.275,peak=arcade?Math.max(.78,RIM+.40-reach):Math.max(.24,RIM+.13-reach),hang=release+(arcade?.20:.12);
+ let y;
+ if(t<takeoff)y=-.10*k*Math.sin(t/takeoff*Math.PI);
+ else if(t<release){const u=(t-takeoff)/(release-takeoff);y=(peak+(arcade?.22:.05)*Math.sin(u*Math.PI))*(1-(1-u)**2);}
+ else if(t<hang)y=peak-.05*(t-release)/(hang-release);
+ else{const u=clamp((t-hang)/(land-hang-.06),0,1);y=(peak-.05)*(1-u*u)-.07*k*Math.sin(clamp((u-.82)/.18,0,1)*Math.PI);}
+ const air=clamp(y/peak,0,1),wind=clamp((t-takeoff)/(release-takeoff),0,1),slam=clamp((t-release+.07)/.09,0,1);
+ v.model.position.y=y;v.model.rotation.set((arcade?-.26:-.15)*air*(1-slam)+.10*slam*air,0,0);
+ if(arcade&&(p.actionId+p.index)%4===1&&t<release)v.model.rotation.y=smooth(wind)*Math.PI*2; // full spin on the way up
+ v.model.updateMatrixWorld(true);
+ // Knees gather on the rise, one leg trailing, then extend for the landing.
+ const tuck=air*(1-.55*slam),aimLeg=(side,fwd,bend)=>{const hip=modelPoint(v,v.bones['thigh_'+side],new THREE.Vector3()),sign=side==='l'?1:-1;
+  twoBone(v,'thigh_'+side,'calf_'+side,'foot_'+side,hip.add(new THREE.Vector3(sign*.06,-.88+bend*.34,fwd)),tuck);};
+ aimLeg('l',.12,.95);aimLeg('r',-.24,arcade?1.25:.75);
+ const ring=new THREE.Vector3(0,RIM+.05,Math.sign(p.z||1)*(v.rimZ||10.02)),onBall=ball&&ball.owner===p.id;
+ const target=onBall?new THREE.Vector3(ball.x,ball.y,ball.z):ring;v.courtRoot.localToWorld(target);v.model.worldToLocal(target);
+ const holdRim=t>=release&&t<hang+.05,w=t<release?smooth(clamp(t/(release*.35),0,1)):holdRim?1:Math.max(0,1-(t-hang)*7);
+ const hands=style==='twoHand'?['r','l']:['r'];
+ for(const side of hands){const h=target.clone();h.x+=side==='r'?-.055:.055;h.y+=.03;twoBone(v,'upperarm_'+side,'lowerarm_'+side,'hand_'+side,h,w*.97);}
+ if(hands.length===1){const sh=modelPoint(v,v.bones.upperarm_l,new THREE.Vector3());twoBone(v,'upperarm_l','lowerarm_l','hand_l',sh.add(new THREE.Vector3(.30,.12-.30*slam,.22)),air*.85);}
+ s.contacts[0]=s.contacts[1]=air>.08?0:1;s.y=y/k;
+}
 export function animateRecorded(v,p,clock,owns,defending,ball){
  if(!library)return false;
  let s=v.recorded||stateFor(v,clock,p),dt=clamp(clock-s.lastClock,0,.08);s.lastClock=clock;
@@ -133,8 +162,7 @@ export function animateRecorded(v,p,clock,owns,defending,ball){
   if(name==='guard'||name==='idle'||name==='dribbleIdle')rate=.9;
   s.time=(s.time+dt*rate)%c.seconds;phase=s.time/c.seconds;
  }
- // Arcade deliberately steps the captured action at a coin-op 12 poses/sec.
- const samplePhase=v.real?phase:Math.floor(phase*c.seconds*12)/(c.seconds*12);
+ const samplePhase=phase;
  const out=s.sample||(s.sample=library.bones.map(()=>new THREE.Quaternion())),vals=sample(c,samplePhase,out);
  // High-speed drive uses actual running leg motion with measured dribbling
  // upper-body motion, rather than speeding a slow walking dribble ~3x.
@@ -146,8 +174,16 @@ export function animateRecorded(v,p,clock,owns,defending,ball){
  const blend=smooth(clamp(s.transition/(v.real?(isCharge?.10:.16):.075),0,1));
  for(let j=0;j<library.bones.length;j++)v.bones[library.bones[j]].quaternion.copy(s.from[j]).slerp(out[j],blend).normalize();
  const y=THREE.MathUtils.lerp(s.fromY,vals[0],blend);
+ // Captured clavicles ride high on this rig; settle them so shoulders slope from the neck.
+ // The arm keeps its captured direction: cancel the clavicle change in its child.
+ for(const side of ['l','r']){
+  const clav=v.bones['clavicle_'+side],arm=v.bones['upperarm_'+side];qa.copy(clav.quaternion);
+  clav.quaternion.slerp(v.rest['clavicle_'+side],['shoot','layup','blockBase'].includes(name)?.25:.55);
+  arm.quaternion.premultiply(qa.premultiply(qb.copy(clav.quaternion).invert()));
+ }
  s.y=y;s.contacts[0]=THREE.MathUtils.lerp(s.fromContacts[0],vals[1],blend);s.contacts[1]=THREE.MathUtils.lerp(s.fromContacts[1],vals[2],blend);
- v.model.position.y=!v.real&&y>0?y*(name==='layup'?1.65:name==='shoot'||name==='blockBase'?1.28:1.08):y;v.model.rotation.set(0,0,0);
+ v.model.position.y=y*v.scale;if(!v.real&&y>0&&(name==='shoot'||name==='blockBase'))v.model.position.y*=1.35;v.model.rotation.set(0,0,0);
+ if(p.action==='dunk'&&p.actionDuration>0){poseDunk(v,s,p,ball);return finish(v,s,name,phase,speed);}
  // Face the ball in a defensive stance. The host remains authoritative for
  // navigation direction; this is solely a visible body orientation.
  if(defending&&ball&&(name==='guard'||name==='defense')){
@@ -157,6 +193,9 @@ export function animateRecorded(v,p,clock,owns,defending,ball){
  }
  v.model.updateMatrixWorld(true);
  if(v.real)lockFeet(v,s,dt,speed,p.action);guideBall(v,s,p,ball,owns);
+ return finish(v,s,name,phase,speed);
+}
+function finish(v,s,name,phase,speed){
  v.footContacts=[];s.contactActive??=[false,false];
  for(let i=0;i<2;i++){if(s.contacts[i]>.58&&!s.contactActive[i]){s.contactActive[i]=true;if(speed>.4)v.footContacts.push({side:i===0?'l':'r',strength:clamp(speed/4.5,.18,1),squeak:name==='defense'||name==='pivot'||name==='juke'});}else if(s.contacts[i]<.38)s.contactActive[i]=false;}
  s.poseCount++;v.model.userData.recordedMotion={clip:name,phase,poseCount:s.poseCount,contacts:s.contacts.slice()};

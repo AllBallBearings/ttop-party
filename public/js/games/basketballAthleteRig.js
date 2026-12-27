@@ -1,5 +1,8 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import {prepareRecordedMotion,animateRecorded} from './basketballMotion.js';
+import {HEAD,headMask,inkSheet,prepareLimbs,sculpt,hairGeometry} from './basketballAthleteLook.js';
+import {FT} from '../shared/basketballCourtSpec.js';
+import {lookFor} from '../shared/basketballLooks.js';
 
 // Narrow GLB reader for the bundled, uncompressed, single-skin MPFB asset.
 // Avoids bringing an additional general-purpose asset loader into the web suite.
@@ -56,168 +59,269 @@ function uniformAtlas(character,team,away,real){
   g.save();g.translate(offset,0);g.textAlign='center';
   // Stitch lines, side piping, and a narrow athletic collar/armhole trim.
   for(const x of [20,492]){g.fillStyle=ink;g.fillRect(x-6,0,12,512);g.fillStyle='#10151e';g.globalAlpha=.32;g.fillRect(x+6,0,2,512);g.globalAlpha=1;}
-  g.fillStyle=ink;g.font='900 47px sans-serif';
+  g.fillStyle=ink;g.font='900 56px sans-serif';
   const label=back?character.name.split(' ').at(-1).toUpperCase():team.name.toUpperCase();
   g.fillText(label,256,back?143:165,370);
   g.font='900 176px sans-serif';g.lineWidth=5;g.strokeStyle=away&&real?'#ffffff':'#141820';g.strokeText(String(character.number),256,350);
   g.fillText(String(character.number),256,350);
-  g.fillStyle=ink;g.fillRect(70,454,372,6);
-  if(!back){g.fillStyle='#d0d2d4';g.fillRect(372,416,50,24);g.fillStyle='#222b39';g.font='800 12px sans-serif';g.fillText('R R',397,433);}
   g.restore();
  }
  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
  texture.anisotropy=4;return texture;
 }
-const restVertex=`varying vec3 vAthleteRest;
-`;
 const surfaceFns=`
- varying vec3 vAthleteRest;
+ varying vec3 vRest;varying vec4 vLimb;varying vec4 vTint;
+ uniform sampler2D athleteAtlas,headMap,inkMap;uniform vec3 athleteTrim,athleteBody,athleteSkin,hairColor,lipColor,inkColor;
+ uniform float inkAmount,muscle;uniform vec4 gearArm,gearLeg;
  float athleteHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+ float athleteNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(mix(athleteHash(i),athleteHash(i+vec3(1,0,0)),f.x),mix(athleteHash(i+vec3(0,1,0)),athleteHash(i+vec3(1,1,0)),f.x),f.y),
+   mix(mix(athleteHash(i+vec3(0,0,1)),athleteHash(i+vec3(1,0,1)),f.x),mix(athleteHash(i+vec3(0,1,1)),athleteHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
  float athleteLine(float v,float p,float w){return 1.0-smoothstep(w,w*2.0,abs(fract(v/p)-.5));}
 `;
 // Five diffuse bands produce readable comic relief without replacing the
 // anatomical mesh with toy primitives. No texture is fetched for this ramp.
 const arcadeRamp=new THREE.DataTexture(new Uint8Array([82,124,173,218,255]),5,1,THREE.RedFormat);
 arcadeRamp.minFilter=arcadeRamp.magFilter=THREE.NearestFilter;arcadeRamp.generateMipmaps=false;arcadeRamp.needsUpdate=true;
-function matFor(mat,character,team,real,away,atlas){
- const p=mat.pbrMetallicRoughness,base=p.baseColorFactor;
- const body=away&&real?'#e7e7e2':team.color,trim=away&&real?team.color:team.accent;
- const covered=['SKIN','JERSEY','SHORTS','TRIM','SOCKS','SHOES'].includes(mat.name);
- const overrides={HAIR:'#29201f',EYEWHITE:'#d7ccc0',EYEIRIS:'#473327',TEETH:'#d8cfbc'};
- const color=covered?'#ffffff':overrides[mat.name]??new THREE.Color(base[0],base[1],base[2]);
- const m=real?new THREE.MeshStandardMaterial({color,roughness:covered?.69:p.roughnessFactor,metalness:0}):new THREE.MeshToonMaterial({color,gradientMap:arcadeRamp});
- if(!covered)return m;
- // One continuous surface evaluation across the baked clothing material slots.
- // All edges and decorations are defined in undeformed anatomical coordinates,
- // eliminating jagged per-face material boundaries at collar/armhole/hem.
+// Height of the crown in the neutral mesh, and how much longer an athlete's
+// limbs are than the neutral anatomy they are built from.
+const CROWN=1.738,LEG=1.045,ARM=1.05;
+export const playerHeight=look=>look.h/12*FT; // board units, same scale as the court
+
+// Merge the source primitives into one skinned mesh: one draw call per player
+// (plus one shadow draw) instead of nine, with eyes and teeth as vertex tints.
+function buildBase(){
+ const {doc,skin,primitives}=template,fixed={HAIR:['#120d0b',.3],EYEWHITE:['#ddd5cb',.2],EYEIRIS:['#33211a',.2],TEETH:['#d9d1c2',.3]};
+ const total=primitives.reduce((n,p)=>n+p.geometry.attributes.position.count,0),f=n=>new Float32Array(total*n);
+ const base={position:f(3),normal:f(3),skinIndex:new Uint16Array(total*4),skinWeight:f(4),tint:f(4),armWeight:f(1),morphs:[f(3),f(3),f(3)]},index=[];
+ const armJoint=new Set(skin.joints.map((n,k)=>/^(upperarm|lowerarm|hand|index|middle|pinky|ring|thumb)_/.test(doc.nodes[n].name)?k:-1));
+ let at=0;
+ for(const p of primitives){
+  const g=p.geometry,n=g.attributes.position.count,look=fixed[p.mat.name],c=new THREE.Color(look?look[0]:'#ffffff');
+  base.position.set(g.attributes.position.array,at*3);base.normal.set(g.attributes.normal.array,at*3);
+  base.skinIndex.set(g.attributes.skinIndex.array,at*4);
+  for(let i=0;i<n;i++){
+   let sum=0,arm=0;for(let k=0;k<4;k++){const w=g.attributes.skinWeight.getComponent(i,k);base.skinWeight[(at+i)*4+k]=w;sum+=w;if(armJoint.has(g.attributes.skinIndex.array[i*4+k]))arm+=w;}
+   base.armWeight[at+i]=sum?arm/sum:0;base.tint.set([c.r,c.g,c.b,look?look[1]:1],(at+i)*4);
+  }
+  (g.morphAttributes.position||[]).forEach((m,k)=>{if(base.morphs[k])base.morphs[k].set(m.array,at*3);});
+  for(const v of g.index.array)index.push(v+at);at+=n;
+ }
+ base.index=new Uint32Array(index);
+ // Rest-pose joint centres.
+ const {root,byName}=skeletonFrom(template);root.updateMatrixWorld(true);
+ const at3=name=>byName[name].getWorldPosition(new THREE.Vector3());
+ base.joints=Object.fromEntries(['l','r'].map(k=>[k,{shoulder:at3('upperarm_'+k),elbow:at3('lowerarm_'+k),wrist:at3('hand_'+k),hip:at3('thigh_'+k),knee:at3('calf_'+k),ankle:at3('foot_'+k)}]));
+ prepareLimbs(base,base.joints);
+ base.shared={skinIndex:new THREE.BufferAttribute(base.skinIndex,4),skinWeight:new THREE.BufferAttribute(base.skinWeight,4),tint:new THREE.BufferAttribute(base.tint,4),limb:new THREE.BufferAttribute(base.limb,4),index:new THREE.BufferAttribute(base.index,1)};
+ return base;
+}
+function skeletonFrom({doc,skin}){
+ const jointSet=new Set(skin.joints),nodes=doc.nodes.map((n,i)=>jointSet.has(i)?new THREE.Bone():new THREE.Group());
+ for(let i=0;i<nodes.length;i++){const n=doc.nodes[i],o=nodes[i];o.name=n.name||'';if(n.translation)o.position.fromArray(n.translation);if(n.rotation)o.quaternion.fromArray(n.rotation);if(n.scale)o.scale.fromArray(n.scale);for(const child of n.children||[])o.add(nodes[child]);}
+ const root=new THREE.Group();for(const i of doc.scenes[doc.scene||0].nodes)root.add(nodes[i]);
+ const bones=skin.joints.map(i=>nodes[i]);return {root,nodes,bones,byName:Object.fromEntries(bones.map(b=>[b.name,b]))};
+}
+const HAIR_COLORS=['#15100e','#1b1310','#241711','#0f0d0e'];
+function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
+ const body=away&&real?'#e7e7e2':team.color,trim=away&&real?team.color:team.accent,gear=look.gear,skin=new THREE.Color(character.skin);
+ const m=real?new THREE.MeshStandardMaterial({roughness:.6,metalness:0}):new THREE.MeshToonMaterial({gradientMap:arcadeRamp});
+ const lum=skin.r*.3+skin.g*.6+skin.b*.1;
+ const uniforms={
+  athleteAtlas:{value:atlas},headMap:{value:mask},inkMap:{value:ink},
+  athleteTrim:{value:new THREE.Color(trim)},athleteBody:{value:new THREE.Color(body)},athleteSkin:{value:skin},
+  hairColor:{value:new THREE.Color(HAIR_COLORS[character.number%4])},
+  lipColor:{value:skin.clone().multiply(new THREE.Color(.86,.50,.50)).lerp(new THREE.Color(.42,.13,.12),.22)},
+  inkColor:{value:new THREE.Color(.035,.045,.055)},inkAmount:{value:lum>.22?.78:.86},
+  // Arm covers: sleeve start per side, wristband, then legs: pad L/R, sleeve R.
+  gearArm:{value:new THREE.Vector4(gear.sleeveL?1:0,gear.sleeveR?1:0,gear.wristL?1:0,gear.wristR?1:0)},
+  gearLeg:{value:new THREE.Vector4(gear.kneeL?1:0,gear.kneeR?1:0,gear.legR?1:0,gear.headband?1:0)},
+  muscle:{value:real?.35+look.mus*.85:.9+look.mus*.6},
+ };
+ // One continuous surface evaluated in undeformed anatomical coordinates, so
+ // collars, hems, ink and hairlines stay crisp however the body bends.
  const surface=`
-   vec3 rp=vAthleteRest;
-   float ax=abs(rp.x);
-   float pore=athleteHash(floor(rp*850.0));
-   float warm=.5+.5*sin(rp.y*18.0+rp.x*17.0);
-   vec3 skin=athleteSkin*vec3(1.0+warm*.04,.98+warm*.04,.96+warm*.035)*(0.975+pore*.05);
-   float face=step(1.52,rp.y)*smoothstep(.09,.145,rp.z);
-   float brow=(1.0-smoothstep(.004,.011,abs(rp.y-(1.641-.14*abs(ax-.029)))))*smoothstep(.013,.020,ax)*(1.0-smoothstep(.042,.054,ax));
-   skin=mix(skin,vec3(.025,.016,.012),brow*face*.83);
-   float lip=(1.0-smoothstep(.003,.009,abs(rp.y-1.569)))*(1.0-smoothstep(.022,.034,ax));
-   skin=mix(skin,skin*vec3(.78,.43,.47),lip*face);
-   float beard=(1.0-smoothstep(1.548,1.586,rp.y))*smoothstep(1.501,1.525,rp.y)*smoothstep(.018,.05,ax)*smoothstep(.07,.12,rp.z);
-   skin=mix(skin,skin*vec3(.38,.31,.29),beard*athleteBeard*(.45+pore*.35));
+   vec3 rp=vRest;float ax=abs(rp.x);
+   float leftSide=step(0.0,rp.x),arm=step(.5,vLimb.w),leg=step(.5,-vLimb.w);
+   float lt=vLimb.x,around=atan(vLimb.z,vLimb.y);
+   float micro=athleteHash(floor(rp*850.0));
+   vec3 skin=athleteSkin*(.965+.07*athleteNoise(rp*26.0));
+   // Warmer, thinner skin over joints; darker creases between muscle groups.
+   float muscleShade=0.0,relief=0.0;
+   float fr=vLimb.y,la=vLimb.z;
+   if(arm>.5){
+    float deltoid=(1.-smoothstep(.0,.05,abs(lt-.33-.10*fr)))*smoothstep(-.35,.5,la);
+    float bicepsLine=exp(-pow((la-.62*sign(la))/.17,2.))*smoothstep(.34,.44,lt)*(1.-smoothstep(.82,.95,lt))*step(-.55,fr);
+    float triceps=exp(-pow((la-.15)/.15,2.))*step(fr,-.3)*smoothstep(.30,.45,lt)*(1.-smoothstep(.72,.86,lt));
+    float fore=exp(-pow((la-.35)/.13,2.))*smoothstep(1.02,1.12,lt)*(1.-smoothstep(1.55,1.8,lt));
+    muscleShade=deltoid*.42+bicepsLine*.46+triceps*.38+fore*.32;
+    float vein=exp(-pow((fr-.30-.16*sin(lt*9.))/.045,2.))*step(0.,la)*smoothstep(1.15,1.3,lt)*(1.-smoothstep(1.7,1.85,lt));
+    relief+=vein*.0009;
+   }else if(leg>.5){
+    float calfSplit=exp(-pow(la/.13,2.))*step(fr,-.2)*smoothstep(1.08,1.18,lt)*(1.-smoothstep(1.38,1.5,lt));
+    float calfEdge=(1.-smoothstep(.0,.07,abs(lt-1.46+.10*abs(la))))*step(fr,-.1);
+    float shin=exp(-pow((la-.28)/.12,2.))*step(.2,fr)*smoothstep(1.1,1.2,lt)*(1.-smoothstep(1.6,1.8,lt));
+    float patella=(1.-smoothstep(.0,.03,abs(length(vec2((lt-.985)*4.2,la*.75))-.30)))*step(.2,fr);
+    muscleShade=calfSplit*.42+calfEdge*.38+shin*.26+patella*.34;
+   }else if(rp.y>1.36&&rp.y<1.49){
+    float clav=(1.-smoothstep(.0,.010,abs(rp.y-1.424-.09*ax)))*smoothstep(.02,.04,ax)*(1.-smoothstep(.13,.17,ax))*step(.02,rp.z);
+    float neckCord=exp(-pow((ax-.030-(rp.y-1.43)*.38)/.007,2.))*smoothstep(1.425,1.44,rp.y)*step(.03,rp.z);
+    muscleShade=clav*.40+neckCord*.32;
+   }
+   muscleShade*=muscle;relief-=muscleShade*.0016;
+   skin*=1.-muscleShade*vec3(.42,.50,.52);
+   skin*=mix(vec3(1.),vec3(1.05,.95,.92),(leg*exp(-pow((lt-1.)/.09,2.))*step(0.,fr)+arm*exp(-pow((lt-1.)/.08,2.))*step(fr,0.))*.8);
+   float hairMask=0.0;
+   if(rp.y>1.45&&ax<.125&&arm<.5){
+    float th=atan(rp.x,rp.z-${HEAD.z.toFixed(4)})/6.2831853+.5;
+    vec2 huv=vec2(th,(rp.y-${HEAD.y0.toFixed(3)})/${(HEAD.y1-HEAD.y0).toFixed(3)}),seam=vec2(fract(th+.5),huv.y);
+    vec2 gx=dFdx(huv),gy=dFdy(huv),sgx=dFdx(seam),sgy=dFdy(seam);
+    if(abs(sgx.x)+abs(sgy.x)<abs(gx.x)+abs(gy.x)){gx=sgx;gy=sgy;}
+    vec4 head=textureGrad(headMap,huv,gx,gy);
+    float strands=.62+.38*sin(rp.x*2900.+rp.y*900.+athleteNoise(rp*300.)*7.)*sin(rp.z*2500.-rp.y*1300.);
+    skin*=1.-head.b*vec3(.46,.56,.58);
+    skin=mix(skin,lipColor,head.g*.80);
+    skin=mix(skin,inkColor+skin*.12,head.a*inkAmount);
+    hairMask=clamp(head.r*(1.12-.30*strands*(1.-head.r)),0.,1.);
+    relief+=hairMask*strands*.0006;
+    skin=mix(skin,hairColor*(.75+.6*strands),hairMask);
+    float band=1.-smoothstep(.0125,.0135,abs(rp.y-1.668-(rp.z-.05)*.10));
+    band*=gearLeg.w;skin=mix(skin,athleteTrim*(.92+.08*sin(rp.y*3600.)),band);hairMask=max(hairMask,band);
+   }
+   if(arm>.5&&lt<2.12){
+    float u=around/6.2831853+.5,su=fract(u+.5);
+    float half0=leftSide>.5?0.:.5;vec2 iuv=vec2(half0+clamp(u,.004,.996)*.5,lt/2.15*.8398);
+    vec2 gx=vec2(dFdx(u)*.5,dFdx(iuv.y)),gy=vec2(dFdy(u)*.5,dFdy(iuv.y));
+    if(abs(dFdx(su))+abs(dFdy(su))<abs(dFdx(u))+abs(dFdy(u))){gx.x=dFdx(su)*.5;gy.x=dFdy(su)*.5;}
+    skin=mix(skin,inkColor+skin*.12,textureGrad(inkMap,iuv,gx,gy).a*inkAmount);
+   }
+   if(leg>.5&&leftSide>.5&&lt>1.1&&lt<1.6){
+    vec2 cuv=vec2(.75+clamp(la,-1.,1.)*.115,.924+(lt-1.32)*.42);
+    skin=mix(skin,inkColor+skin*.12,texture2D(inkMap,cuv).a*inkAmount*step(fr,.25)*step(abs(lt-1.32),.17));
+   }
    float front=step(.02,rp.z);
    vec2 printUV=vec2(clamp(rp.x/.46+.5,.001,.999)*.5+(1.0-front)*.5,clamp((rp.y-.93)/.55,.001,.999));
    if(front<.5)printUV.x=1.5-printUV.x;
-   vec3 jersey=texture2D(athleteAtlas,printUV).rgb;
+   vec3 jersey=textureGrad(athleteAtlas,printUV,vec2(dFdx(rp.x)*1.087,dFdx(rp.y)*1.818),vec2(dFdy(rp.x)*1.087,dFdy(rp.y)*1.818)).rgb;
+   jersey=mix(jersey,athleteBody,smoothstep(.135,.15,ax));
    float neckline=1.370+.075*smoothstep(.025,.127,ax)-.072*smoothstep(.135,.22,ax);
    float armhole=.185+.025*(1.-smoothstep(1.23,1.43,rp.y));
    float shirtDistance=min(min(rp.y-.93,neckline-rp.y),armhole-ax);
-   float shirt=smoothstep(-.002,.002,shirtDistance);
+   float shirt=smoothstep(-.002,.002,shirtDistance)*(1.-arm*smoothstep(.12,.3,lt));
    float shirtEdge=1.-smoothstep(.002,.014,shirtDistance);
    jersey=mix(jersey,athleteTrim,shirtEdge*.89);
    vec3 shorts=athleteBody;
-   float shortMask=smoothstep(.49,.494,rp.y)*(1.-smoothstep(.96,.963,rp.y))*(1.-smoothstep(.29,.32,ax));
+   float shortMask=smoothstep(.49,.494,rp.y)*(1.-smoothstep(.96,.963,rp.y))*(1.-smoothstep(.29,.32,ax))*(1.-arm);
    float hem=1.-smoothstep(.003,.018,abs(rp.y-.505));
    float sidePanel=smoothstep(.15,.20,ax)*(1.-smoothstep(.019,.040,abs(rp.z-.012)));
-   float seam=smoothstep(.155,.195,ax)*(1.-smoothstep(.008,.017,abs(rp.z-.012)));
+   float seam2=smoothstep(.155,.195,ax)*(1.-smoothstep(.008,.017,abs(rp.z-.012)));
    shorts=mix(shorts,athleteBody*.68,sidePanel);
-   shorts=mix(shorts,athleteTrim,max(hem,seam)*.90);
+   shorts=mix(shorts,athleteTrim,max(hem,seam2)*.90);
+   float waistband=smoothstep(.925,.930,rp.y)*(1.-smoothstep(.955,.96,rp.y));shorts=mix(shorts,athleteTrim,waistband*.8);
    float weave=sin(rp.x*920.+rp.z*230.)*sin(rp.y*940.);
-   float fold=sin(rp.y*66.+sin(rp.x*28.+rp.z*23.)*2.);
-   float clothTex=1.+weave*.055+fold*.032+(athleteHash(floor(rp*1400.))-.5)*.04;
+   // Cloth hangs from the chest and hips: long diagonal folds, not stripes.
+   float drape=athleteNoise(vec3(rp.x*17.+rp.y*5.,rp.y*4.2,rp.z*17.))-.5;
+   float fold=drape*1.5+.35*sin(rp.x*34.+rp.y*9.+drape*7.);
+   float clothTex=1.+weave*.04+fold*.085;
    vec3 sock=vec3(.79,.79,.76)*(1.+weave*.05);
-   float sockStripe=(1.-smoothstep(.004,.009,abs(rp.y-.223)))*.78;
-   sock=mix(sock,athleteTrim,sockStripe);
+   sock=mix(sock,athleteTrim,(1.-smoothstep(.004,.009,abs(rp.y-.223)))*.78);
    float sockMask=(1.-smoothstep(.242,.246,rp.y))*smoothstep(.135,.145,rp.y);
-   vec3 shoe=vec3(.81,.82,.80);
+   vec3 shoe=vec3(.83,.84,.82);
    float sole=1.-smoothstep(.025,.043,rp.y);
-   shoe=mix(shoe,vec3(.045,.052,.062),sole);
-   float shoeSide=smoothstep(.045,.075,rp.y)*(1.-smoothstep(.10,.12,rp.y));
-   shoe=mix(shoe,athleteTrim,shoeSide*athleteLine(rp.z,.095,.18)*.75);
-   float lace=smoothstep(.075,.10,rp.y)*athleteLine(rp.z,.025,.10);
-   shoe*=1.-lace*.24;
+   shoe=mix(shoe,athleteBody*.9,smoothstep(.060,.064,rp.y)*(1.-smoothstep(.02,.05,rp.z)));
+   shoe=mix(shoe,athleteTrim,smoothstep(.045,.05,rp.y)*(1.-smoothstep(.06,.064,rp.y))*.9);
+   shoe=mix(shoe,vec3(.93),sole);shoe=mix(shoe,vec3(.05),1.-smoothstep(.010,.014,rp.y));
+   float lace=smoothstep(.075,.10,rp.y)*smoothstep(.03,.05,rp.z)*athleteLine(rp.z,.025,.10);
+   shoe*=1.-lace*.35;
    float shoeMask=1.-smoothstep(.142,.146,rp.y);
-   vec3 painted=mix(skin,jersey*clothTex,shirt);
+   // Compression gear and bands.
+   float sleeveOn=mix(gearArm.y,gearArm.x,leftSide),wristOn=mix(gearArm.w,gearArm.z,leftSide);
+   float sleeve=arm*sleeveOn*smoothstep(.50,.505,lt)*(1.-smoothstep(1.86,1.865,lt));
+   float wrist=arm*wristOn*smoothstep(1.70,1.705,lt)*(1.-smoothstep(1.90,1.905,lt));
+   float padOn=mix(gearLeg.y,gearLeg.x,leftSide);
+   float pad=leg*padOn*smoothstep(.80,.805,lt)*(1.-smoothstep(1.17,1.175,lt));
+   float tight=leg*gearLeg.z*(1.-leftSide)*step(.5,lt)*(1.-smoothstep(1.62,1.625,lt));
+   float cover=max(max(sleeve,wrist),max(pad,tight));
+   vec3 coverColor=mix(vec3(.055,.058,.066),athleteTrim,max(wrist,0.));
+   coverColor*=1.+.10*sin(lt*420.);
+   vec3 painted=mix(skin,coverColor,cover);
+   painted=mix(painted,jersey*clothTex,shirt);
    painted=mix(painted,shorts*clothTex,shortMask);
    painted=mix(painted,sock,sockMask);
    painted=mix(painted,shoe,shoeMask);
-   diffuseColor.rgb*=painted;
-   float clothMask=max(max(shirt,shortMask),sockMask);
+   float isBody=step(.9,vTint.a);
+   diffuseColor.rgb=mix(vTint.rgb,painted,isBody);
+   float clothMask=max(max(max(shirt,shortMask),sockMask),cover)*isBody;
+   float bare=isBody*(1.-clothMask)*(1.-shoeMask)*(1.-hairMask);
    float pixelFootprint=length(fwidth(rp))*500.;
    float detailFade=1.-smoothstep(.8,3.0,pixelFootprint);
    float thread=sin(rp.x*1250.+rp.z*340.)*sin(rp.y*1120.);
    float skinMicro=sin(rp.x*1620.+rp.y*730.)*cos(rp.z*1310.-rp.y*960.);
-   float surfaceHeight=mix(skinMicro*.00008,thread*.00020,clothMask)*detailFade+clothMask*fold*.00045;
-
+   float surfaceHeight=(mix(skinMicro*.000022,thread*.00012,clothMask)*detailFade+max(shirt,shortMask)*fold*.0030+relief*(1.-clothMask)+pad*(1.-shortMask)*.0012*sin(lt*70.))*isBody;
  `;
  m.onBeforeCompile=shader=>{
-   shader.uniforms.athleteAtlas={value:atlas};
-   shader.uniforms.athleteTrim={value:new THREE.Color(trim)};
-   shader.uniforms.athleteBody={value:new THREE.Color(body)};
-   shader.uniforms.athleteSkin={value:new THREE.Color(character.skin)};
-   shader.uniforms.athleteBeard={value:character.number%3===0?1.:0.};
-   shader.vertexShader=restVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAthleteRest=position;');
-   shader.fragmentShader=surfaceFns+'uniform sampler2D athleteAtlas;uniform vec3 athleteTrim;uniform vec3 athleteBody;uniform vec3 athleteSkin;uniform float athleteBeard;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+surface).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.47,.83,clothMask);roughnessFactor=mix(roughnessFactor,.62,shoeMask);');
-   if(real)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-    // Surface micro-relief in view-space using projected derivatives. Fades
-    // knit/pore detail beyond the pixel footprint to prevent AR shimmer.
+  Object.assign(shader.uniforms,uniforms);
+  shader.vertexShader='attribute vec4 tint;attribute vec4 limb;varying vec3 vRest;varying vec4 vLimb;varying vec4 vTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=REST;vLimb=limb;vTint=tint;'.replace('REST','rest')).replace('void main() {','attribute vec3 rest;\nvoid main() {');
+  shader.fragmentShader=surfaceFns+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+surface);
+  if(real){
+   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    roughnessFactor=mix(.86,.50+.10*micro,bare);roughnessFactor=mix(roughnessFactor,.55,shoeMask*isBody);roughnessFactor=mix(roughnessFactor,.52,cover);roughnessFactor=mix(.12,roughnessFactor,isBody);`)
+   .replace('#include <opaque_fragment>',`
+    // Light scattering through skin: soft warm rim that lifts edges off the floor.
+    float grazing=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
+    outgoingLight+=bare*athleteSkin*vec3(.42,.17,.10)*pow(grazing,2.4)*.55;
+    #include <opaque_fragment>`);
+   if(detail)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
     float scaleRel=length(sx)/max(length(dFdx(rp)),1e-6);
     vec3 r1=cross(sy,normal),r2=cross(normal,sx);
     float det=dot(sx,r1);vec3 grad=sign(det)*(dFdx(surfaceHeight)*scaleRel*r1+dFdy(surfaceHeight)*scaleRel*r2);
     normal=normalize(max(abs(det),1e-7)*normal-grad);
    `);
-  };
- m.customProgramCacheKey=()=> 'athlete-continuous-surface-v4-'+(real?'pbr':'toon');
+  }
+ };
+ m.customProgramCacheKey=()=>'athlete-v5-'+(real?'pbr':'toon')+(detail?'-hi':'');
  return m;
 }
-function hair(root,bone,style,real,skin){
- if(style==='bald')return;
- const afro=style==='afro',braids=style==='braids',fade=style==='fade',buzz=style==='buzz';
- const g=new THREE.SphereGeometry(1,48,36,0,Math.PI*2,0,Math.PI*.74),a=g.attributes.position;
- const colors=new Float32Array(a.count*3),hairColor=new THREE.Color(afro?'#211916':'#25201e'),skinColor=new THREE.Color(skin);
- for(let i=0;i<a.count;i++){
-  let x=a.getX(i),y=a.getY(i),z=a.getZ(i);
-  // Original uneven hairline: higher at temples, lower at centre/front, and
-  // a longer rear edge. Preserve the actual morph's forehead and brow.
-  const line=.26+.13*Math.abs(x)+.035*Math.sin(x*10);
-  if(z>.16&&y<line){y=line+(y-line)*.18;const radial=Math.sqrt(1-y*y),old=Math.hypot(x,z);x*=radial/old;z*=radial/old;}
-  const ridge=braids?Math.pow(.5+.5*Math.cos(Math.atan2(z,x)*12),8)*.045:0;
-  const curl=afro?.056*Math.sin(x*31+y*42)*Math.cos(z*37-y*24):.008*Math.sin(x*68+y*62)*Math.cos(z*77);
-  const n=1+curl+ridge;
-  a.setXYZ(i,x*n*(afro?.105:.086),y*n*(afro?.124:fade?.112:buzz?.103:.107),z*n*(afro?.108:.101));
-  const variation=.86+.22*(.5+.5*Math.sin(x*119+y*79)*Math.cos(z*113));
-  const color=hairColor.clone().multiplyScalar(variation);
-  if(fade||buzz){const edge=THREE.MathUtils.clamp((.18-y)*1.3,0,fade?.70:.45);color.lerp(skinColor,edge);}
-  color.toArray(colors,i*3);
- }
- g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.computeVertexNormals();
- const mat=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:real?.73:.96});
- if(real)mat.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   float strands=sin(vViewPosition.x*2400.0+vViewPosition.y*1900.0)*cos(vViewPosition.z*1800.0);
-   roughnessFactor=clamp(roughnessFactor+strands*.045,.55,.90);
-  `);
- };
- const m=new THREE.Mesh(g,mat);m.position.set(0,1.643,.052);m.castShadow=true;root.add(m);root.updateMatrixWorld(true);bone.attach(m);
+let blankInk;
+const emptyInk=()=>blankInk||=(()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpdate=true;return t;})();
+function hairMesh(model,bone,look,character,real,seed){
+ const g=hairGeometry(look.hair,seed,!real);if(!g)return;
+ const tone=new THREE.Color(HAIR_COLORS[character.number%4]).multiplyScalar(real?1.5:1.9);
+ const mat=real?new THREE.MeshStandardMaterial({color:tone,vertexColors:true,roughness:.82}):new THREE.MeshToonMaterial({color:tone,vertexColors:true,gradientMap:arcadeRamp});
+ const m=new THREE.Mesh(g,mat);m.castShadow=true;model.add(m);model.updateMatrixWorld(true);bone.attach(m);
 }
-export function createAthleteRig(root,character,team,bigHeads,real=true,away=false){
+/** @param quality 'high' | 'low': texture size and surface relief only. */
+export function createAthleteRig(root,character,team,bigHeads,real=true,away=false,quality='high'){
  if(!template)return null;
- const {doc,skin,inverses,primitives}=template,jointSet=new Set(skin.joints),nodes=doc.nodes.map((n,i)=>jointSet.has(i)?new THREE.Bone():new THREE.Group());
- for(let i=0;i<nodes.length;i++){const n=doc.nodes[i],o=nodes[i];o.name=n.name||'';if(n.translation)o.position.fromArray(n.translation);if(n.rotation)o.quaternion.fromArray(n.rotation);if(n.scale)o.scale.fromArray(n.scale);for(const child of n.children||[])o.add(nodes[child]);}
- const model=new THREE.Group();for(const i of doc.scenes[doc.scene||0].nodes)model.add(nodes[i]);root.add(model);model.updateMatrixWorld(true);
- const bones=skin.joints.map(i=>nodes[i]),inv=skin.joints.map((_,i)=>new THREE.Matrix4().fromArray(inverses,i*16)),skeleton=new THREE.Skeleton(bones,inv);
- const byName=Object.fromEntries(bones.map(b=>[b.name,b])),rest=Object.fromEntries(bones.map(b=>[b.name,b.quaternion.clone()]));
- const meshNode=nodes[doc.nodes.findIndex(n=>n.mesh!==undefined)],ownedMaterials=[],atlas=uniformAtlas(character,team,away,real);
+ const base=template.base||=buildBase(),look=character.look||lookFor(team.id,team.players?.indexOf(character));
+ const {root:model,nodes,bones,byName}=skeletonFrom(template);root.add(model);model.updateMatrixWorld(true);
+ const skeleton=new THREE.Skeleton(bones,template.skin.joints.map((_,i)=>new THREE.Matrix4().fromArray(template.inverses,i*16)));
+ const rest=Object.fromEntries(bones.map(b=>[b.name,b.quaternion.clone()]));
  const seed=[...team.id+character.name].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261);
- const faceWeights=[0,1,2].map(i=>i===seed%3?.62+(seed%13)/48:.06+((seed>>>(i*7))&7)/70);
-
- for(const p of primitives){const mat=matFor(p.mat,character,team,real,away,atlas),m=new THREE.SkinnedMesh(p.geometry,mat);m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;meshNode.add(m);m.bind(skeleton,new THREE.Matrix4());if(m.morphTargetInfluences)for(let j=0;j<m.morphTargetInfluences.length;j++)m.morphTargetInfluences[j]=faceWeights[j]||0;ownedMaterials.push(mat);}
- root.updateMatrixWorld(true);hair(model,byName.head,character.hair,real,character.skin);
- // Distinct silhouettes by roster number without reconstructing real people.
- const variation=(character.number*31+team.id.charCodeAt(0)*7)%7/6;
- const headScale=bigHeads?1.50:real?1:1.10;
- byName.head.scale.multiply(new THREE.Vector3(headScale*(.95+variation*.10),headScale*(1.025-variation*.05),headScale*(.97+variation*.06)));
- const scale=character.role==='C'?1.08:character.role==='G'?1.02:1.055;model.scale.set(scale*(real?1:1.12),scale,scale*(real?1:1.07));
- return {model,bones:byName,rest,skeleton,ownedMaterials,atlas,real,courtRoot:root.parent?.parent,action:null,phase:0,lastClock:0};
+ const faceWeights=[0,1,2].map(i=>i===seed%3?.55+(seed%13)/52:.06+((seed>>>(i*7))&7)/70);
+ const shape=sculpt(base,base.joints,look,{arcade:!real,faceWeights}),g=new THREE.BufferGeometry(),hi=quality==='high';
+ g.setAttribute('position',new THREE.BufferAttribute(shape.position,3));g.setAttribute('normal',new THREE.BufferAttribute(shape.normal,3));
+ g.setAttribute('rest',base.shared.rest||=new THREE.BufferAttribute(base.position,3));
+ for(const k of ['skinIndex','skinWeight','tint','limb'])g.setAttribute(k,base.shared[k]);g.setIndex(base.shared.index);
+ const atlas=uniformAtlas(character,team,away,real),mask=headMask(look,seed,hi?512:256),ink=inkSheet(look.ink,seed,hi?512:256);
+ const material=athleteMaterial(character,team,real,away,atlas,mask,ink||emptyInk(),look,hi);
+ const mesh=new THREE.SkinnedMesh(g,material);mesh.name='athlete';mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
+ nodes[template.doc.nodes.findIndex(n=>n.mesh!==undefined)].add(mesh);mesh.bind(skeleton,new THREE.Matrix4());
+ root.updateMatrixWorld(true);hairMesh(model,byName.head,look,character,real,seed);
+ // Long-limbed athletic proportions: rig lengths change, the skin follows.
+ const before=byName.calf_l.position.length()+byName.foot_l.position.length();
+ for(const k of ['l','r']){
+  byName['calf_'+k].position.multiplyScalar(LEG);byName['foot_'+k].position.multiplyScalar(LEG);
+  byName['lowerarm_'+k].position.multiplyScalar(ARM);byName['hand_'+k].position.multiplyScalar(ARM);
+  byName['upperarm_'+k].position.multiplyScalar(real?1.02+look.mus*.07+look.bulk*.03:1.12+look.mus*.08);
+ }
+ const lift=before*(LEG-1);byName.pelvis.position.y+=0;byName.pelvis.position.z+=lift; // rig root is Z-up
+ const headScale=bigHeads?1.50:real?.97:1.12;byName.head.scale.multiplyScalar(headScale);
+ // Realistic players are true to the court's scale. Arcade stays larger than life.
+ const height=playerHeight(look),scale=real?height/(CROWN+lift):1.02+(look.h-74)*.011;
+ model.scale.set(scale*(real?1:1.10),scale,scale*(real?1:1.08));
+ return {model,bones:byName,rest,skeleton,ownedMaterials:[material],textures:[atlas,mask,...(ink?[ink]:[])],geometry:g,look,scale,height:real?height:scale*(CROWN+lift),real,courtRoot:root.parent?.parent,action:null,phase:0,lastClock:0};
 }
 function aim(v,boneName,x,y,z){
  const b=v.bones[boneName];if(!b)return;
@@ -267,4 +371,9 @@ export function animateAthlete(v,p,clock,owns,defending=false,ball=null){
   }
  }
 }
-export function disposeAthleteRig(v){v.skeleton.dispose();v.atlas.dispose();for(const m of v.ownedMaterials)m.dispose();v.model.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh){o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose();}});v.model.parent?.remove(v.model);}
+export function disposeAthleteRig(v){
+ v.skeleton.dispose();for(const t of v.textures)t.dispose();for(const m of v.ownedMaterials)m.dispose();
+ // Shared skinning attributes belong to every athlete, so only drop references.
+ for(const k of ['skinIndex','skinWeight','tint','limb','rest'])v.geometry.deleteAttribute(k);v.geometry.setIndex(null);v.geometry.dispose();
+ v.model.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh){o.geometry?.dispose();o.material?.dispose();}});v.model.parent?.remove(v.model);
+}

@@ -58,7 +58,7 @@ test('host controls are authoritative and readiness is participant-bound',async(
 
 test('made shot drops through rim before a dead-ball inbound without resetting everyone',()=>{
  const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>0,{teamSize:2});const p=e.players[0];p.x=0;p.z=COURT.hoopZ-1.3;e._give(p);e._shoot(p,.67);
- for(let i=0;i<40&&e.ball.mode==='shot';i++)e.tick(1/60);
+ for(let i=0;i<60&&e.ball.mode==='shot';i++)e.tick(1/60);
  assert.equal(e.ball.mode,'made');assert.equal(e.score[0],2);const y=e.ball.y;const old=e.players.map(q=>[q.x,q.z]);e.tick(.1);assert.ok(e.ball.y<y);assert.deepEqual(e.players.map(q=>[q.x,q.z]),old);
  for(let i=0;i<60&&e.ball.mode==='made';i++)e.tick(1/60);assert.equal(e.ball.mode,'controlled');assert.equal(e.possession,1);
 });
@@ -122,4 +122,16 @@ test('scored three-point line is the painted one, including the shorter corners'
   assert.equal(isThreePoint(0,s*(COURT.hoopZ-COURT.three+.05),s),false);
  }
  assert.ok(Math.abs(Math.hypot(COURT.cornerThree,CORNER_BREAK)-COURT.three)<1e-9,'corner line meets the arc');
+});
+test('dunks carry the player to the ring and keep the ball in hand until the slam',()=>{
+ for(const rules of ['arcade','simulation']){
+  const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>.2,{teamSize:2,rules}),p=e.players[0];p.x=.9;p.z=COURT.hoopZ-1.1;e._give(p);e._shoot(p,.67);
+  assert.equal(e.ball.dunk,true);while(e.ball.owner)e.tick(1/60);
+  assert.ok(e.ball.y>COURT.rimY,'released above the ring');assert.ok(Math.hypot(p.x,p.z-COURT.hoopZ)<.6,'arrived at the ring');
+ }
+});
+test('every player has a complete, distinct original look at a plausible height',()=>{
+ const seen=new Set();
+ for(const t of TEAMS)for(const p of t.players){const l=p.look;assert.ok(l.h>=72&&l.h<=87);assert.equal(l.face.length,5);assert.equal(p.hair,l.hair);seen.add(JSON.stringify([l.hair,l.facial,l.ink,l.gear,l.h]));}
+ assert.equal(seen.size,24);
 });

@@ -123,7 +123,7 @@ const FT2=.24/6; // 2 in painted line
 /** Adds a blurred, fresnel-weighted planar reflection to a lit material. */
 export class FloorReflection{
  constructor(mesh,{strength=.5,size=512}={}){
-  this.mesh=mesh;this.enabled=true;this.busy=false;this.slow=0;this.samples=0;
+  this.mesh=mesh;this.enabled=true;this.busy=false;
   this.target=new THREE.WebGLRenderTarget(size,size,{type:THREE.HalfFloatType,samples:0});
   this.camera=new THREE.PerspectiveCamera();this.camera.matrixAutoUpdate=false;this.camera.layers.set(REFLECT_LAYER);
   this.uniforms={mirrorMap:{value:this.target.texture},mirrorMatrix:{value:new THREE.Matrix4()},mirrorStrength:{value:strength},mirrorTexel:{value:1/size}};
@@ -175,12 +175,6 @@ export class FloorReflection{
   }finally{
    renderer.setRenderTarget(old);renderer.setClearColor(this._clear,alpha);renderer.autoClear=clear;renderer.shadowMap.autoUpdate=auto;scene.background=background;this.busy=false;
   }
- }
- /** Drop the extra pass if a phone cannot hold roughly 40 fps. */
- monitor(dt){
-  if(!this.enabled||!(dt>0)||dt>.25)return;
-  this.samples++;this.slow+=dt;
-  if(this.samples>=150){if(this.slow/this.samples>1/38)this.disable();this.samples=0;this.slow=0;}
  }
  disable(){this.enabled=false;this.uniforms.mirrorStrength.value=0;}
  dispose(){this.mesh.onBeforeRender=()=>{};this.target.dispose();}

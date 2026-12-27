@@ -403,6 +403,8 @@ function handleGameStarted(msg) {
     sendAction: (extra) => sendGameAction(extra),
     onGameEvent: handleGameEvent,
     isPreview: () => arTracker.mode === 'preview',
+    getRenderer: () => arTracker.renderer,
+    onPixelRatioChange: () => arTracker.resize(),
     getSurfaceAlignment: () => arTracker.anchor?.surfaceAlignment,
     getBoardScale: () => arTracker.boardScale,
     getViewYaw: () => viewYaw??Math.PI,

@@ -7,6 +7,7 @@ import {BasketballImpactFX} from './basketballImpactFX.js';
 import {BasketballArcadeHud} from './basketballArcadeHud.js';
 import {BasketballAudio} from './basketballAudio.js';
 import {FloorReflection,REFLECT_LAYER} from './basketballFloor.js';
+import {PerformanceLadder,startsLow} from './basketballQuality.js';
 
 const PI=Math.PI;
 function mesh(parent,geometry,material,x=0,y=0,z=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
@@ -73,14 +74,14 @@ function avatar(root,character,team,real,big){
    else child.position.y+=.15;
   }
   for(const {shoulder} of arms){shoulder.position.x*=1.09;shoulder.scale.set(1.05,1.09,1.05);}
-  const height=character.role==='C'?1.06:character.role==='G'?.97:1.02;body.scale.set(1.05,height,1.02);
+  const height=(character.look?.h??78)/12*.24/2.0;body.scale.set(height,height,height);
  }
  for(const pivot of [head,body,...arms.flatMap(a=>[a.shoulder,a.elbow]),...legs.flatMap(l=>[l.hip,l.knee])])mergeRigidMeshes(pivot);
  return {root,body,head,arms,legs,indicator,shadow,state:null,target:new THREE.Vector3(),angle:0};
 }
 export class TabletopBasketballClient{
  constructor(boardRoot,config,selfPlayerId,context={}){
-  this.boardRoot=boardRoot;this.config=config;this.selfPlayerId=selfPlayerId;this.context=context;this.group=group(boardRoot);this.real=config.presentation==='realistic';this.audio=new BasketballAudio({arcade:!this.real});prepareAthlete();this.preferredPreviewDist=window.innerHeight>window.innerWidth?36:27;this.preferredPreviewLookAtY=.15;this.avatars=new Map();this.controlLabels={jump:'JUKE',shoot:'SHOOT',jumpIcon:'↻',shootIcon:'🏀',badge:''};this.clock=0;
+  this.boardRoot=boardRoot;this.config=config;this.selfPlayerId=selfPlayerId;this.context=context;this.group=group(boardRoot);this.real=config.presentation==='realistic';this.audio=new BasketballAudio({arcade:!this.real});prepareAthlete();this.preferredPreviewDist=window.innerHeight>window.innerWidth?36:27;this.preferredPreviewLookAtY=.15;this.avatars=new Map();this.quality=startsLow()?'low':'high';this.controlLabels={jump:'JUKE',shoot:'SHOOT',jumpIcon:'↻',shootIcon:'🏀',badge:''};this.clock=0;
   this._court();this._controls();this.impactFX=new BasketballImpactFX(this.group,this.config,this.real,this.audio);if(!this.real)this.arcadeHud=new BasketballArcadeHud(this.config,this.selfPlayerId);
   this.ball=mesh(this.group,new THREE.SphereGeometry(.125,32,24),makeBasketballMaterial(this.real,this.arena.reflection));
   this.ball.layers.enable(REFLECT_LAYER);
@@ -91,7 +92,8 @@ export class TabletopBasketballClient{
  _court(){
   this.arena=this.real?buildArena(this.group,this.config,true):buildArcadeArena(this.group,this.config);
   mergeRigidMeshes(this.group);
-  this.mirror=new FloorReflection(this.arena.surface,{strength:this.real?.42:.46,size:this.real?640:512});
+  this.mirror=new FloorReflection(this.arena.surface,{strength:this.real?.42:.46,size:this.quality==='low'?320:this.real?640:512});
+  this.ladder=new PerformanceLadder(this.context.getRenderer?.(),this.mirror,()=>this.context.onPixelRatioChange?.());
   // Only the goals, boards and lit signs belong in the floor reflection. The
   // seated crowd stays out so the second pass is cheap enough for phones.
   for(const o of this.group.children)if(o!==this.arena.surface&&o!==this.arena.grandstand&&!o.isInstancedMesh)o.traverse(q=>q.layers.enable(REFLECT_LAYER));
@@ -118,8 +120,8 @@ export class TabletopBasketballClient{
   this.keyDown=e=>{if(e.repeat||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName))return;const action={KeyE:'pass',ShiftLeft:'turbo',ShiftRight:'turbo',KeyQ:'switch',KeyR:'substitute'}[e.code];if(action)this.context.sendAction?.({action,active:true});};
   this.keyUp=e=>{if(e.code==='ShiftLeft'||e.code==='ShiftRight')this.context.sendAction?.({action:'turbo',active:false});};window.addEventListener('keydown',this.keyDown);window.addEventListener('keyup',this.keyUp);
  }
- applyState(s){this.state=s;for(const p of s.players){let v=this.avatars.get(p.id);const idx=p.characterIndex??p.index;if(v&&v.characterIndex!==idx){if(v.rig)disposeAthleteRig(v.rig);this._disposeObject(v.root);this.avatars.delete(p.id);v=null;}if(!v){const team=this.config.teams[p.team],character=team.players[idx];v=avatar(group(this.group,p.x,0,p.z),character,team,this.real,this.config.bigHeads);v.characterIndex=idx;this.avatars.set(p.id,v);v.root.traverse(o=>o.layers.enable(REFLECT_LAYER));v.shadow.layers.disable(REFLECT_LAYER);v.indicator.layers.disable(REFLECT_LAYER);}if(athleteReady()&&!v.rig&&!this.rigUnavailable){const team=this.config.teams[p.team],character=team.players[idx];const attachment=group(v.root);try{v.rig=createAthleteRig(attachment,character,team,this.config.bigHeads,this.real,p.team===1);if(v.rig){v.body.visible=false;attachment.traverse(o=>o.layers.enable(REFLECT_LAYER));}}catch(error){v.root.remove(attachment);this.rigUnavailable=true;console.warn('Trademarked Basketball League Live Jam Dos Mil Veintisiete rig fallback:',error);}}v.state=p;v.target.set(p.x,0,p.z);v.indicator.visible=p.controllerId===this.selfPlayerId;}
-  this.ballTarget=new THREE.Vector3(s.ball.x,s.ball.y,s.ball.z);
+ applyState(s){this.state=s;for(const p of s.players){let v=this.avatars.get(p.id);const idx=p.characterIndex??p.index;if(v&&v.characterIndex!==idx){if(v.rig)disposeAthleteRig(v.rig);this._disposeObject(v.root);this.avatars.delete(p.id);v=null;}if(!v){const team=this.config.teams[p.team],character=team.players[idx];v=avatar(group(this.group,p.x,0,p.z),character,team,this.real,this.config.bigHeads);v.characterIndex=idx;this.avatars.set(p.id,v);v.root.traverse(o=>o.layers.enable(REFLECT_LAYER));v.shadow.layers.disable(REFLECT_LAYER);v.indicator.layers.disable(REFLECT_LAYER);}if(athleteReady()&&!v.rig&&!this.rigUnavailable){const team=this.config.teams[p.team],character=team.players[idx];const attachment=group(v.root);try{v.rig=createAthleteRig(attachment,character,team,this.config.bigHeads,this.real,p.team===1,this.quality);if(v.rig){v.rig.rimZ=this.config.court.hoopZ;v.body.visible=false;attachment.traverse(o=>o.layers.enable(REFLECT_LAYER));}}catch(error){v.root.remove(attachment);this.rigUnavailable=true;console.warn('Trademarked Basketball League Live Jam Dos Mil Veintisiete rig fallback:',error);}}v.state=p;v.target.set(p.x,0,p.z);v.indicator.visible=p.controllerId===this.selfPlayerId;}
+  this.ballView=this._presentBall(s);this.ballTarget=new THREE.Vector3(this.ballView.x,this.ballView.y,this.ballView.z);
   const me=s.players.find(p=>p.controllerId===this.selfPlayerId),owns=me?.id===s.ball.owner;
   this.controlElement.style.display=me&&s.phase==='playing'&&!document.body.classList.contains('play-ui-hidden')?'block':'none';
   this.turboButton.style.setProperty('--fill',Math.round((me?.stamina??1)*100)+'%');
@@ -128,8 +130,17 @@ export class TabletopBasketballClient{
   for(const clock of this.arena.clocks)clock.update(s.shotClock);
   this.arcadeHud?.update(s);this.audio.update(s);this.impactFX.handleEvent(s,this.arena.clocks);
  }
+ // The engine dribbles for a generic body. In Realistic, scale the carried ball
+ // to the handler's true height so it is played at the waist, not the chest.
+ // Shot and pass releases blend back to the shared simulation path.
+ _presentBall(s){
+  const b=s.ball;if(!this.real||!b.owner||b.dunk)return b;
+  const p=s.players.find(q=>q.id===b.owner);if(!p)return b;
+  const gather=b.gatherRemaining>0?1-b.gatherRemaining/b.gatherDuration:0,h=this.avatars.get(p.id)?.rig?.height||1.58,k=1+(h/1.86-1)*(1-gather);
+  return {...b,x:p.x+(b.x-p.x)*k,z:p.z+(b.z-p.z)*k,y:.125+(b.y-.12)*k};
+ }
  getHudPlayers(s){const mm=Math.floor(s.clock/60),ss=String(Math.ceil(s.clock)%60).padStart(2,'0');return this.config.teams.map((t,i)=>({id:'team-'+i,name:t.name+' '+s.score[i]+(i===0?' · '+mm+':'+ss:' · '+Math.ceil(s.shotClock)+'s'),color:t.color,hp:s.score[i],maxHp:this.config.scoreLimit,alive:true}));}
- update(dt){if(document.body.classList.contains('play-ui-hidden'))this.controlElement.style.visibility='hidden';else this.controlElement.style.visibility='visible';this.clock+=dt;this.mirror.monitor(dt);const a=1-Math.exp(-dt*16);for(const v of this.avatars.values()){const p=v.state;if(!p)continue;v.root.position.lerp(v.target,a);let angle=p.angle-v.root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));v.root.rotation.y+=angle*a;if(v.rig){animateAthlete(v.rig,p,this.clock,this.state?.ball.owner===p.id,this.state?.possess!==p.team,this.state?.ball);this.audio.setMotionContacts?.(p.id,!!v.rig.model?.userData?.recordedMotion);for(const f of v.rig.footContacts||[])this.audio.footContact?.(p,f.strength,f.squeak);continue;}this.audio.setMotionContacts?.(p.id,false);const speed=Math.hypot(p.vx,p.vz),run=Math.min(1,speed/3),t=this.clock*(5+speed*.9)+p.index;let jump=0;
+ update(dt){if(document.body.classList.contains('play-ui-hidden'))this.controlElement.style.visibility='hidden';else this.controlElement.style.visibility='visible';this.clock+=dt;this.ladder.tick(dt);const a=1-Math.exp(-dt*16);for(const v of this.avatars.values()){const p=v.state;if(!p)continue;v.root.position.lerp(v.target,a);let angle=p.angle-v.root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));v.root.rotation.y+=angle*a;if(v.rig){animateAthlete(v.rig,p,this.clock,this.state?.ball.owner===p.id,this.state?.possess!==p.team,this.ballView);this.audio.setMotionContacts?.(p.id,!!v.rig.model?.userData?.recordedMotion);for(const f of v.rig.footContacts||[])this.audio.footContact?.(p,f.strength,f.squeak);continue;}this.audio.setMotionContacts?.(p.id,false);const speed=Math.hypot(p.vx,p.vz),run=Math.min(1,speed/3),t=this.clock*(5+speed*.9)+p.index;let jump=0;
     if(['shoot','dunk','block'].includes(p.action))jump=Math.sin(Math.min(1,p.actionTime/.5)*PI/2)*(p.action==='dunk'?.62:.28);
     v.body.position.y=jump-(this.real?.032:0)+Math.abs(Math.sin(t))*run*.025;v.body.rotation.x=-(this.real?.045:0)-run*.10;v.body.rotation.z=p.action==='juke'||p.action==='spin'?Math.sin(this.clock*16)*.2:0;
     for(let j=0;j<2;j++){const sign=j?-1:1,swing=Math.sin(t)*sign*run;v.legs[j].hip.rotation.x=swing*.52-(this.real?.13:.05);v.legs[j].knee.rotation.x=Math.max(0,-swing)*.55+(this.real?.19:.05);v.arms[j].shoulder.rotation.x=-swing*.44-.15;v.arms[j].shoulder.rotation.z=sign*.12;v.arms[j].elbow.rotation.x=-.4;
@@ -153,5 +164,5 @@ export class TabletopBasketballClient{
   const shake=this.impactFX.shake;eye.y+=Math.sin(this.clock*55)*shake*.25;eye.z+=Math.sin(this.clock*47)*shake*.27;this.previewView.eye.lerp(eye,k);this.previewView.target.lerp(new THREE.Vector3(Math.max(-2.7,Math.min(2.7,ball.x*.55)),.93,portrait?z:z*.91),k);
  }
  _disposeObject(o){o.parent?.remove(o);const materials=new Set(),geos=new Set(),textures=new Set();o.traverse(q=>{if(q.geometry)geos.add(q.geometry);for(const m of (Array.isArray(q.material)?q.material:[q.material]))if(m){materials.add(m);if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap);if(m.normalMap)textures.add(m.normalMap);}});for(const g of geos)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
- dispose(){this.mirror.dispose();this.arcadeHud?.dispose();this.impactFX.dispose();this.audio.dispose();this.arena.reflection.dispose();for(const v of this.avatars.values())if(v.rig)disposeAthleteRig(v.rig);window.removeEventListener('keydown',this.keyDown);window.removeEventListener('keyup',this.keyUp);this.controlElement.remove();document.getElementById('shootBtn')?.style.removeProperty('--charge');this.boardRoot.remove(this.group);const materials=new Set(),geos=new Set(),textures=new Set();this.group.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){materials.add(m);if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap);if(m.normalMap)textures.add(m.normalMap);}});for(const g of geos)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
+ dispose(){this.ladder.dispose();this.mirror.dispose();this.arcadeHud?.dispose();this.impactFX.dispose();this.audio.dispose();this.arena.reflection.dispose();for(const v of this.avatars.values())if(v.rig)disposeAthleteRig(v.rig);window.removeEventListener('keydown',this.keyDown);window.removeEventListener('keyup',this.keyUp);this.controlElement.remove();document.getElementById('shootBtn')?.style.removeProperty('--charge');this.boardRoot.remove(this.group);const materials=new Set(),geos=new Set(),textures=new Set();this.group.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){materials.add(m);if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap);if(m.normalMap)textures.add(m.normalMap);}});for(const g of geos)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();}
 }

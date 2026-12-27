@@ -38,8 +38,14 @@ The AR camera background remains full resolution. **Realistic** uses PBR
 surface shading, a consistent home-court identity and courtside equipment,
 normal broadcast HUD, and restrained rim/net movement. Both use genuine
 recorded basketball motion retargeted to the clothed 53-bone CC0-derived
-anatomical athlete; real animation is smooth, arcade timing is sampled and
-dunks exaggerated. Three sculpted facial morphs add player variation. The
+anatomical athlete. All 24 fictional players have their own height, build, face,
+hair, facial hair, tattoos and gear, defined in
+`public/js/shared/basketballLooks.js`; none is based on a real athlete.
+Realistic players are true to the court's scale, Arcade players are oversized.
+Dunks solve jump height from each player's reach. Weak devices start with
+smaller textures, and `basketballQuality.js` steps detail down if frames run
+slow. Preview every player at `/test/browser/athleteStudio.html` when serving the
+repository root (`?team=waves&view=face&mode=arcade`). The
 engine implements timed gather/release, dribble and foot/hand contact
 approximation independently of presentation. Audio uses real CC0 court
 recordings, separate crowd beds and mixes, original PA speech and event

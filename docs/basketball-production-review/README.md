@@ -38,3 +38,13 @@ The tabletop scene remains fully 3D. For Arcade only, the virtual scene uses
 a 244×528 grid at this viewport, supersampled 2× and joined with a narrow
 ramp so edges are pixelated without hard staircases.
 The actual camera background is kept full-resolution in AR mode.
+
+## Athlete pass
+
+- [Line-up](athletes.jpg): Toros and Quasars in Realistic, Spectres in Arcade,
+  rendered in the athlete studio page.
+- [Realistic 5-on-5](realistic-5v5.jpg), live TV view with players true to scale.
+- Dunk sequences: [Realistic](realistic-dunk-sequence.jpg),
+  [Arcade](arcade-dunk-sequence.jpg).
+
+Captured in desktop Chromium with a software renderer, not on a phone.
