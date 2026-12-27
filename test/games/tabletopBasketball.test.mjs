@@ -1,3 +1,7 @@
+import {BallHandle} from '../../public/js/games/basketballHandle.js';
+import {reactionsFor} from '../../public/js/games/basketballExpression.js';
+import {CELEBRATIONS} from '../../public/js/games/basketballMoves.js';
+import {CrowdDirector} from '../../public/js/games/basketballCrowd.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {TabletopBasketballEngine,COURT} from '../../public/js/shared/tabletopBasketballEngine.js';
@@ -134,4 +138,37 @@ test('every player has a complete, distinct original look at a plausible height'
  const seen=new Set();
  for(const t of TEAMS)for(const p of t.players){const l=p.look;assert.ok(l.h>=72&&l.h<=87);assert.equal(l.face.length,5);assert.equal(p.hair,l.hair);seen.add(JSON.stringify([l.hair,l.facial,l.ink,l.gear,l.h]));}
  assert.equal(seen.size,24);
+});
+test('drives become layups that glide to the ring, retreating shots become fadeaways',()=>{
+ for(const rules of ['arcade','simulation']){
+  const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},()=>.2,{teamSize:2,rules}),p=e.players[0];
+  p.x=1.2;p.z=COURT.hoopZ-2.45;p.vx=-1.2;p.vz=2.6;e._give(p);e._shoot(p,.67);
+  assert.equal(p.move,'layup');assert.equal(p.action,'shoot');assert.equal(e.ball.dunk,false);
+  while(e.ball.owner)e.tick(1/60);assert.ok(Math.hypot(p.x,p.z-COURT.hoopZ)<1.1,'finished beside the ring');
+  p.cooldown=0;p.flight=null;p.x=0;p.z=4;p.vx=0;p.vz=-2;e._give(p);e._shoot(p,.67);assert.equal(p.move,'fade');
+ }
+});
+test('ball handling stays with the player and changes hands on a juke',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},Math.random,{teamSize:5,rules:'simulation'}),h=new BallHandle(true);let switches=0;
+ for(let i=0;i<60*150&&e.phase==='playing';i++){
+  e.tick(1/60);const s=e.getState(),b=h.present(s,()=>1.6),p=s.players.find(q=>q.id===b.owner);
+  assert.ok([b.x,b.y,b.z].every(Number.isFinite));if(p&&b.mode==='controlled')assert.ok(Math.hypot(b.x-p.x,b.z-p.z)<.62&&b.y>=.12&&b.y<1.5,'ball in reach');
+ }
+ const p=e.players[0],before=h.hand(p.id);p.actionId++;p.action='juke';p.actionDuration=p.actionTime=.5;
+ e.ball={mode:'controlled',owner:p.id,x:p.x,y:.5,z:p.z};p.charge=0;h.present(e.getState(),()=>1.6);
+ assert.equal(h.hand(p.id),-before);assert.equal(h.hand(p.id,'juke'),before,'the move is played from the starting hand');
+});
+test('baskets make scorers, team-mates and opponents react the same on every phone',()=>{
+ const e=new TabletopBasketballEngine([{id:'host',name:'Host'}],{},Math.random,{teamSize:5}),ps=e.getState().players,scorer=ps.find(p=>p.team===0);
+ for(let id=1;id<12;id++)for(const type of ['score','miss','block','steal','game_over']){
+  const event={id,type,team:0,player:scorer.id,points:2+id%2,dunk:id%3===0},a=reactionsFor(event,ps);
+  assert.deepEqual(a,reactionsFor(event,ps));assert.ok(a.every(([pid,kind])=>CELEBRATIONS[kind]&&ps.some(p=>p.id===pid)));
+  if(type==='score')assert.equal(a.filter(([pid])=>pid===scorer.id).length,1);
+ }
+});
+test('crowd cheers its own team, sags for the other and settles again',()=>{
+ const c=new CrowdDirector(true),u=c.uniforms,base={players:[],phase:'playing',clock:90,score:[0,0],ball:{mode:'controlled'}};
+ c.handle({...base,event:{id:1,type:'inbound'}});c.handle({...base,event:{id:2,type:'score',team:0,points:2,dunk:true}});
+ for(let i=0;i<60;i++)c.update(1/60);assert.ok(u.cHome.value>.8&&u.cAway.value<-.2);
+ for(let i=0;i<60*9;i++)c.update(1/60);assert.ok(Math.abs(u.cHome.value)<.05&&Math.abs(u.cAway.value)<.05);
 });

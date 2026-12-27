@@ -1,3 +1,4 @@
+import {CrowdDirector,PORTRAIT_TONES} from './basketballCrowd.js';
 import * as THREE from '../../vendor/three/three.module.js';
 import { buildHoop, makeArenaReflection } from './basketballArenaArt.js';
 import { paintFloor } from './basketballFloor.js';
@@ -38,10 +39,11 @@ function signMap(title,p,index=0){
   word(c,title,W/2,H/2,19,'#fff0a2','#110d3b');
  });
 }
-function crowd(parent,w,d,p,upper=false,E=0){
+function crowd(parent,w,d,p,upper=false,E=0,director){
+ const people=[],fans=Array.from({length:8},()=>[]);
  const seed=rng(4341+Number(upper)*19), chairs=[],faces=Array.from({length:8},()=>[]);
  const stage=lightMat('#151634'),seat=flatMat('#282064'),rail=flatMat('#4b3789');
- const add=(x,y,z,a)=>{chairs.push([x,y,z,a]);faces[Math.floor(seed()*8)].push([x+Math.sin(a)*.18,y+.40+seed()*.035,z+Math.cos(a)*.18,a,seed()*.12]);};
+ const add=(x,y,z,a)=>{chairs.push([x,y,z,a]);const kind=Math.floor(seed()*8),r=seed();fans[kind].push([x,y,z,r]);people.push({x:x+Math.sin(a)*.08,y:y+.10,z:z+Math.cos(a)*.08,a,seed:r,shirt:PORTRAIT_TONES[kind][0],skin:PORTRAIT_TONES[kind][1]});faces[kind].push([x+Math.sin(a)*.18,y+.40+seed()*.035,z+Math.cos(a)*.18,a,seed()*.12]);};
  for(const side of [-1,1]){
    if(!upper||side===-1)for(let row=upper?3:0;row<(upper?8:3);row++){
     const y=.05+row*.31,x=side*(w/2+1.34+row*.41),a=side<0?PI/2:-PI/2;
@@ -57,7 +59,7 @@ function crowd(parent,w,d,p,upper=false,E=0){
  }
  const obj=new THREE.Object3D(),seatObj=new THREE.InstancedMesh(new THREE.BoxGeometry(.29,.37,.21),seat,chairs.length);
  chairs.forEach(([x,y,z,a],i)=>{obj.position.set(x-Math.sin(a)*.05,y+.16,z-Math.cos(a)*.05);obj.rotation.set(0,a,0);obj.scale.setScalar(1);obj.updateMatrix();seatObj.setMatrixAt(i,obj.matrix);});
- parent.add(seatObj);
+ parent.add(seatObj);director.addArms(parent,people,p.trim,true);
  // Digitized crowd cards: original portrait atlas sampled deliberately at the
  // low pixel grid. They are actual scene geometry, not a fixed screen layer.
  // A darker back surface ensures stable all-around AR spectator silhouettes.
@@ -66,11 +68,11 @@ function crowd(parent,w,d,p,upper=false,E=0){
   atlas.colorSpace=THREE.SRGBColorSpace;atlas.magFilter=THREE.NearestFilter;atlas.minFilter=THREE.NearestMipmapNearestFilter;
   faces.forEach((data,index)=>{
    const map=atlas.clone();map.repeat.set(.125,1);map.offset.set(index*.125,0);map.needsUpdate=true;
-   const m=new THREE.MeshBasicMaterial({map,color:0xa9a5ce,alphaTest:.38,side:THREE.FrontSide});
-   const geometry=new THREE.PlaneGeometry(.38,.80),inst=new THREE.InstancedMesh(geometry,m,data.length);
+   const m=director.animate(new THREE.MeshBasicMaterial({map,color:0xa9a5ce,alphaTest:.38,side:THREE.FrontSide}));
+   const geometry=new THREE.PlaneGeometry(.38,.80,1,5),inst=new THREE.InstancedMesh(geometry,m,data.length);
    data.forEach(([x,y,z,a,v],i)=>{obj.position.set(x,y,z);obj.rotation.set(0,a,0);obj.scale.set(1,1+v,1);obj.updateMatrix();inst.setMatrixAt(i,obj.matrix);});
-   inst.castShadow=false;parent.add(inst);
-   const rear=new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial({map,color:0x27213e,alphaTest:.38,side:THREE.BackSide}),data.length);rear.instanceMatrix.copy(inst.instanceMatrix);parent.add(rear);
+   inst.castShadow=false;CrowdDirector.seat(inst,fans[index]);parent.add(inst);
+   const rear=new THREE.InstancedMesh(geometry,director.animate(new THREE.MeshBasicMaterial({map,color:0x27213e,alphaTest:.38,side:THREE.BackSide})),data.length);rear.instanceMatrix.copy(inst.instanceMatrix);rear.frustumCulled=false;parent.add(rear);
   });
   atlas.dispose();
  },undefined,()=>atlas.dispose());
@@ -100,8 +102,8 @@ export function buildArcadeArena(parent,config){
   box(parent,base,0,.31,s*(d/2+E+.74),w-.9,.53,.16);
   panel(parent,signs[2],0,.30,s*(d/2+E+.645),w-1.1,.45,s===1?PI:0);
  }
- crowd(parent,w,d,p,false,E);
- const grandstand=new THREE.Group();grandstand.visible=false;parent.add(grandstand);crowd(grandstand,w,d,p,true,E);
+ const director=new CrowdDirector(false);crowd(parent,w,d,p,false,E,director);
+ const grandstand=new THREE.Group();grandstand.visible=false;parent.add(grandstand);crowd(grandstand,w,d,p,true,E,director);
  const clocks=[-1,1].map(s=>buildHoop(parent,s,court,team,false,reflection));
- return {floor,surface,reflection,clocks,grandstand};
+ return {floor,surface,reflection,clocks,grandstand,crowd:director};
 }

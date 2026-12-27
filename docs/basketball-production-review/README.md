@@ -48,3 +48,9 @@ The actual camera background is kept full-resolution in AR mode.
   [Arcade](arcade-dunk-sequence.jpg).
 
 Captured in desktop Chromium with a software renderer, not on a phone.
+
+## Movement, faces and crowd pass
+
+- [Crossover, layup and jump shot](moves.jpg), each strip one move over time.
+- [Expressions](expressions.jpg) and [crowd](crowd.jpg): calm, then after a home dunk.
+- [After a dunk in the live game](after-dunk.jpg), Realistic and Arcade.

@@ -44,7 +44,14 @@ hair, facial hair, tattoos and gear, defined in
 Realistic players are true to the court's scale, Arcade players are oversized.
 Dunks solve jump height from each player's reach. Weak devices start with
 smaller textures, and `basketballQuality.js` steps detail down if frames run
-slow. Preview every player at `/test/browser/athleteStudio.html` when serving the
+slow. Dribbles change hands on jukes, spins and under pressure
+(`basketballHandle.js`); layups, fadeaways, follow-through, momentum and
+celebrations layer over the recorded clips (`basketballMoves.js`); faces react
+through `basketballExpression.js`. The crowd (`basketballCrowd.js`) is animated
+on the GPU, follows the ball and responds to each team's plays; camera flashes
+are skipped when the device asks for reduced motion. Moves, celebrations and
+crowd moods can be viewed with `?act=juke`, `?cel=flex,clap` and
+`/test/browser/crowdStudio.html?home=1`. Preview every player at `/test/browser/athleteStudio.html` when serving the
 repository root (`?team=waves&view=face&mode=arcade`). The
 engine implements timed gather/release, dribble and foot/hand contact
 approximation independently of presentation. Audio uses real CC0 court

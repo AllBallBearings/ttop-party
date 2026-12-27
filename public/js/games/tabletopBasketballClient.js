@@ -1,3 +1,5 @@
+import {BallHandle} from './basketballHandle.js';
+import {updateFace,reactionsFor} from './basketballExpression.js';
 import * as THREE from '../../vendor/three/three.module.js';
 import { sound } from '../audio.js';
 import {prepareAthlete,athleteReady,createAthleteRig,animateAthlete,disposeAthleteRig} from './basketballAthleteRig.js';
@@ -121,7 +123,7 @@ export class TabletopBasketballClient{
   this.keyUp=e=>{if(e.code==='ShiftLeft'||e.code==='ShiftRight')this.context.sendAction?.({action:'turbo',active:false});};window.addEventListener('keydown',this.keyDown);window.addEventListener('keyup',this.keyUp);
  }
  applyState(s){this.state=s;for(const p of s.players){let v=this.avatars.get(p.id);const idx=p.characterIndex??p.index;if(v&&v.characterIndex!==idx){if(v.rig)disposeAthleteRig(v.rig);this._disposeObject(v.root);this.avatars.delete(p.id);v=null;}if(!v){const team=this.config.teams[p.team],character=team.players[idx];v=avatar(group(this.group,p.x,0,p.z),character,team,this.real,this.config.bigHeads);v.characterIndex=idx;this.avatars.set(p.id,v);v.root.traverse(o=>o.layers.enable(REFLECT_LAYER));v.shadow.layers.disable(REFLECT_LAYER);v.indicator.layers.disable(REFLECT_LAYER);}if(athleteReady()&&!v.rig&&!this.rigUnavailable){const team=this.config.teams[p.team],character=team.players[idx];const attachment=group(v.root);try{v.rig=createAthleteRig(attachment,character,team,this.config.bigHeads,this.real,p.team===1,this.quality);if(v.rig){v.rig.rimZ=this.config.court.hoopZ;v.body.visible=false;attachment.traverse(o=>o.layers.enable(REFLECT_LAYER));}}catch(error){v.root.remove(attachment);this.rigUnavailable=true;console.warn('Trademarked Basketball League Live Jam Dos Mil Veintisiete rig fallback:',error);}}v.state=p;v.target.set(p.x,0,p.z);v.indicator.visible=p.controllerId===this.selfPlayerId;}
-  this.ballView=this._presentBall(s);this.ballTarget=new THREE.Vector3(this.ballView.x,this.ballView.y,this.ballView.z);
+  this.handle||=new BallHandle(this.real);this.ballView=this.handle.present(s,id=>this.avatars.get(id)?.rig?.height);this._react(s);this.arena.crowd.handle(s);this.ballTarget=new THREE.Vector3(this.ballView.x,this.ballView.y,this.ballView.z);
   const me=s.players.find(p=>p.controllerId===this.selfPlayerId),owns=me?.id===s.ball.owner;
   this.controlElement.style.display=me&&s.phase==='playing'&&!document.body.classList.contains('play-ui-hidden')?'block':'none';
   this.turboButton.style.setProperty('--fill',Math.round((me?.stamina??1)*100)+'%');
@@ -130,17 +132,13 @@ export class TabletopBasketballClient{
   for(const clock of this.arena.clocks)clock.update(s.shotClock);
   this.arcadeHud?.update(s);this.audio.update(s);this.impactFX.handleEvent(s,this.arena.clocks);
  }
- // The engine dribbles for a generic body. In Realistic, scale the carried ball
- // to the handler's true height so it is played at the waist, not the chest.
- // Shot and pass releases blend back to the shared simulation path.
- _presentBall(s){
-  const b=s.ball;if(!this.real||!b.owner||b.dunk)return b;
-  const p=s.players.find(q=>q.id===b.owner);if(!p)return b;
-  const gather=b.gatherRemaining>0?1-b.gatherRemaining/b.gatherDuration:0,h=this.avatars.get(p.id)?.rig?.height||1.58,k=1+(h/1.86-1)*(1-gather);
-  return {...b,x:p.x+(b.x-p.x)*k,z:p.z+(b.z-p.z)*k,y:.125+(b.y-.12)*k};
+ // Everyone on the floor reacts to a basket, a stop or the final horn.
+ _react(s){
+  const e=s.event;if(!e||e.id===this.lastReaction)return;const first=this.lastReaction===undefined;this.lastReaction=e.id;if(first)return;
+  for(const [id,kind,delay] of reactionsFor(e,s.players)){const rig=this.avatars.get(id)?.rig;if(rig)rig.reaction={kind,at:this.clock+delay};}
  }
  getHudPlayers(s){const mm=Math.floor(s.clock/60),ss=String(Math.ceil(s.clock)%60).padStart(2,'0');return this.config.teams.map((t,i)=>({id:'team-'+i,name:t.name+' '+s.score[i]+(i===0?' · '+mm+':'+ss:' · '+Math.ceil(s.shotClock)+'s'),color:t.color,hp:s.score[i],maxHp:this.config.scoreLimit,alive:true}));}
- update(dt){if(document.body.classList.contains('play-ui-hidden'))this.controlElement.style.visibility='hidden';else this.controlElement.style.visibility='visible';this.clock+=dt;this.ladder.tick(dt);const a=1-Math.exp(-dt*16);for(const v of this.avatars.values()){const p=v.state;if(!p)continue;v.root.position.lerp(v.target,a);let angle=p.angle-v.root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));v.root.rotation.y+=angle*a;if(v.rig){animateAthlete(v.rig,p,this.clock,this.state?.ball.owner===p.id,this.state?.possess!==p.team,this.ballView);this.audio.setMotionContacts?.(p.id,!!v.rig.model?.userData?.recordedMotion);for(const f of v.rig.footContacts||[])this.audio.footContact?.(p,f.strength,f.squeak);continue;}this.audio.setMotionContacts?.(p.id,false);const speed=Math.hypot(p.vx,p.vz),run=Math.min(1,speed/3),t=this.clock*(5+speed*.9)+p.index;let jump=0;
+ update(dt){if(document.body.classList.contains('play-ui-hidden'))this.controlElement.style.visibility='hidden';else this.controlElement.style.visibility='visible';this.clock+=dt;this.ladder.tick(dt);const a=1-Math.exp(-dt*16);for(const v of this.avatars.values()){const p=v.state;if(!p)continue;v.root.position.lerp(v.target,a);let angle=p.angle-v.root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));v.root.rotation.y+=angle*a;if(v.rig){const owns=this.state?.ball.owner===p.id,defending=this.state?.possess!==p.team;v.rig.hand=this.handle.hand(p.id,p.action);updateFace(v.rig,p,this.clock,dt,{owns,defending});animateAthlete(v.rig,p,this.clock,this.state?.ball.owner===p.id,this.state?.possess!==p.team,this.ballView);this.audio.setMotionContacts?.(p.id,!!v.rig.model?.userData?.recordedMotion);for(const f of v.rig.footContacts||[])this.audio.footContact?.(p,f.strength,f.squeak);continue;}this.audio.setMotionContacts?.(p.id,false);const speed=Math.hypot(p.vx,p.vz),run=Math.min(1,speed/3),t=this.clock*(5+speed*.9)+p.index;let jump=0;
     if(['shoot','dunk','block'].includes(p.action))jump=Math.sin(Math.min(1,p.actionTime/.5)*PI/2)*(p.action==='dunk'?.62:.28);
     v.body.position.y=jump-(this.real?.032:0)+Math.abs(Math.sin(t))*run*.025;v.body.rotation.x=-(this.real?.045:0)-run*.10;v.body.rotation.z=p.action==='juke'||p.action==='spin'?Math.sin(this.clock*16)*.2:0;
     for(let j=0;j<2;j++){const sign=j?-1:1,swing=Math.sin(t)*sign*run;v.legs[j].hip.rotation.x=swing*.52-(this.real?.13:.05);v.legs[j].knee.rotation.x=Math.max(0,-swing)*.55+(this.real?.19:.05);v.arms[j].shoulder.rotation.x=-swing*.44-.15;v.arms[j].shoulder.rotation.z=sign*.12;v.arms[j].elbow.rotation.x=-.4;
@@ -148,7 +146,7 @@ export class TabletopBasketballClient{
     }
    }
    if(this.ballTarget){this.ball.position.lerp(this.ballTarget,Math.min(1,a*1.8));this.ball.rotation.x+=dt*4;this.ball.rotation.z+=dt*2;this.ballShadow.position.x=this.ball.position.x;this.ballShadow.position.z=this.ball.position.z;}
-   this.impactFX.update(dt,this.state,this.ball.position,this.avatars,this.arena.clocks);
+   this.arena.crowd.update(dt,this.ballTarget);this.impactFX.update(dt,this.state,this.ball.position,this.avatars,this.arena.clocks);
    this.audio.setViewYaw?.(this.context.getViewYaw?.());
    this._updateBroadcast(dt);
  }

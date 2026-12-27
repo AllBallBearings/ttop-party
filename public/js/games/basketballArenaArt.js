@@ -1,3 +1,4 @@
+import {CrowdDirector,PORTRAIT_TONES,PORTRAIT_HAIR} from './basketballCrowd.js';
 import * as THREE from '../../vendor/three/three.module.js';
 import {paintFloor} from './basketballFloor.js';
 
@@ -99,14 +100,14 @@ export function buildArena(parent,config,real){
   box(parent,deck,0,.30,s*(d/2+E+1.03),w-1.8,.54,.12);
   signage(parent,fascia,w-2.1,.48,0,.30,s*(d/2+E+.955),s>0?Math.PI:0);
  }
- buildSeating(parent,w,d,team,theme,real,false,E);
+ const crowd=new CrowdDirector(real);buildSeating(parent,w,d,team,theme,real,false,E,crowd);
  if(real)buildCourtsideDetails(parent,w,d,team,theme,E);
  // The taller upper bowl is visible exclusively in optional non-AR broadcast
  // view, never in the physical coffee-table or top-down preview.
  const grandstand=new THREE.Group();grandstand.visible=false;parent.add(grandstand);
- buildSeating(grandstand,w,d,team,theme,real,true,E);
+ buildSeating(grandstand,w,d,team,theme,real,true,E,crowd);
  const clocks=[];for(const s of [-1,1])clocks.push(buildHoop(parent,s,court,team,real,reflection));
- return {floor,surface,reflection,clocks,grandstand};
+ return {floor,surface,reflection,clocks,grandstand,crowd};
 }
 // Square-section beam between two points in the goal's centre plane.
 function beam(parent,m,a,b,wide,deep){
@@ -221,26 +222,28 @@ function buildCourtsideDetails(parent,w,d,team,theme,E){
   mesh(parent,new THREE.BoxGeometry(.19,.07,.025),monitor,x,y+.145,z);
  }
 }
-function buildSeating(parent,w,d,team,theme,real,grandstand=false,E=0){
- const rng=random(7231),tier=[],seats=[],backs=[],metal=[],shirts=[],heads=[],hair=[],pants=[],shoes=[],arms=[],shirtCol=[],headCol=[],hairCol=[],pantCol=[],shoeCol=[],armCol=[],portraits=Array.from({length:8},()=>[]);
- const skin=['#ad795e','#d9a584','#74503c','#e0b49a','#9a664d','#543829'],clothes=[team.color,'#e4dcd1','#a49b92','#1d334e','#9b5140','#43545c','#292c38','#687b65','#b8a1a5',theme.trim];
+function buildSeating(parent,w,d,team,theme,real,grandstand=false,E=0,crowd=null){
+ const rng=random(7231),tier=[],seats=[],backs=[],metal=[],shirts=[],heads=[],hair=[],pants=[],shoes=[],arms=[],shirtCol=[],headCol=[],hairCol=[],pantCol=[],shoeCol=[],armCol=[],portraits=Array.from({length:8},()=>[]),portraitFans=portraits.map(()=>[]),seatFans=Array.from({length:6},()=>[]),people=[];
  function seatAt(x,y,z,angle){
   seats.push([x,y+.1,z,.30,.08,.35,0,angle]);backs.push([x+Math.sin(angle)*-.14,y+.25,z+Math.cos(angle)*-.14,.30,.29,.065,0,angle]);
   if(rng()<.10)return;
-  const shade=skin[Math.floor(rng()*skin.length)],shirt=clothes[Math.floor(rng()*clothes.length)],trouser=['#1c2534','#3d4146','#485d75','#514741'][Math.floor(rng()*4)];
+  const fan=[x,y,z,rng()],kind=Math.floor(rng()*8),mark=()=>[shirts,heads,hair,pants,shoes,arms].map(a=>a.length),before=mark();
+  const [shirt,shade]=PORTRAIT_TONES[kind],trouser=['#1c2534','#3d4146','#485d75','#514741'][Math.floor(rng()*4)];
   const forward=new THREE.Vector3(Math.sin(angle),0,Math.cos(angle)),right=new THREE.Vector3(Math.cos(angle),0,-Math.sin(angle));
   const off=(f,r)=>[x+forward.x*f+right.x*r,z+forward.z*f+right.z*r];
   const h=.9+rng()*.18;
-  const [px,pz]=off(.285,0);portraits[Math.floor(rng()*8)].push([px,y+.275*h,pz,.415,.75*h,1,0,angle]);
-  shirts.push([x,y+.30*h,z,.28,.36*h,.205,0,angle]);shirtCol.push(shirt);
-  heads.push([x,y+.535*h,z,.142,.17,.145,0,angle]);headCol.push(shade);
-  if(rng()>.13){hair.push([x,y+.594*h,z,.144,.065,.146,0,angle]);hairCol.push(['#24180f','#38291d','#17191c','#67452b'][Math.floor(rng()*4)]);}
+  const [px,pz]=off(.285,0);people.push({x,y:y+.02,z,a:angle,seed:fan[3],shirt:PORTRAIT_TONES[kind][0],skin:PORTRAIT_TONES[kind][1]});portraitFans[kind].push(fan);portraits[kind].push([px,y+.275*h,pz,.415,.75*h,1,0,angle]);
+  const [bx,bz]=off(.16,0);
+  shirts.push([bx,y+.30*h,bz,.28,.36*h,.205,0,angle]);shirtCol.push(shirt);
+  heads.push([bx,y+.505*h,bz,.128,.155,.130,0,angle]);headCol.push(shade);
+  if(rng()>.13){hair.push([bx,y+.522*h,bz,.138,.130,.138,0,angle]);hairCol.push(PORTRAIT_HAIR[kind]);}
   for(const s of [-1,1]){
    let [lx,lz]=off(.13,s*.088);pants.push([lx,y+.15,lz,.118,.13,.23,0,angle]);pantCol.push(trouser);
    [lx,lz]=off(.24,s*.088);pants.push([lx,y+.045,lz,.108,.21,.105,0,angle]);pantCol.push(trouser);shoes.push([lx,y-.058,lz,.10,.075,.16,0,angle]);shoeCol.push(rng()<.45?'#d2cfc9':'#24282d');
-   [lx,lz]=off(.055,s*.172);arms.push([lx,y+.255,lz,.087,.19,.084,0,angle]);armCol.push(shade);
-   [lx,lz]=off(.15,s*.145);arms.push([lx,y+.205,lz,.082,.075,.16,0,angle]);armCol.push(shade);
+   [lx,lz]=off(.19,s*.150);arms.push([lx,y+.255,lz,.087,.19,.084,0,angle]);armCol.push(shirt);
+   [lx,lz]=off(.24,s*.130);arms.push([lx,y+.205,lz,.082,.075,.16,0,angle]);armCol.push(shirt);
   }
+  mark().forEach((n,k)=>{for(let i=before[k];i<n;i++)seatFans[k].push(fan);});
  }
  // Tiered four-sided arena, not a low plastic fence. Bleachers remain below
  // the basket height so players can see the whole tabletop from any side.
@@ -274,13 +277,15 @@ function buildSeating(parent,w,d,team,theme,real,grandstand=false,E=0){
  inst(parent,new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:theme.seat}),backs);
  inst(parent,new THREE.BoxGeometry(1,1,1),mat('#77747a',.58,.25),metal);
  const bodyGeom=new THREE.SphereGeometry(.5,6,4),headGeom=new THREE.SphereGeometry(.5,8,5),limbGeom=new THREE.SphereGeometry(.5,5,3);
- const spectatorMat=new THREE.MeshLambertMaterial({color:'#d9d3ce'});
- inst(parent,bodyGeom,spectatorMat,shirts,shirtCol);
- inst(parent,headGeom,spectatorMat,heads,headCol);
- inst(parent,headGeom,spectatorMat,hair,hairCol);
- inst(parent,limbGeom,spectatorMat,pants,pantCol);
- inst(parent,limbGeom,spectatorMat,arms,armCol);
- inst(parent,limbGeom,spectatorMat,shoes,shoeCol);
+ const spectatorMat=crowd.animate(new THREE.MeshLambertMaterial({color:'#d9d3ce'}));
+ const alive=(g,list,colors,k)=>{const o=inst(parent,g.clone(),spectatorMat,list,colors);if(o)CrowdDirector.seat(o,seatFans[k]);};
+ alive(bodyGeom,shirts,shirtCol,0);
+ alive(headGeom,heads,headCol,1);
+ alive(headGeom,hair,hairCol,2);
+ alive(limbGeom,pants,pantCol,3);
+ alive(limbGeom,arms,armCol,5);
+ alive(limbGeom,shoes,shoeCol,4);
+ crowd.addArms(parent,people,theme.trim);
  // Photographic spectator fronts, backed by full 3D silhouettes and seats.
  // Front-side and alpha-tested: never show a mirrored face from the rear.
  const portraitAtlas=new THREE.TextureLoader().load(new URL('../../assets/tabletop-basketball/arena-spectators.webp',import.meta.url).href,()=>{
@@ -288,8 +293,8 @@ function buildSeating(parent,w,d,team,theme,real,grandstand=false,E=0){
   portraitAtlas.colorSpace=THREE.SRGBColorSpace;
   for(let i=0;i<8;i++){
    const map=portraitAtlas.clone();map.repeat.set(1/8,1);map.offset.set(i/8,0);map.needsUpdate=true;
-   const m=new THREE.MeshBasicMaterial({color:real?'#adaab0':'#c9bbc4',map,alphaTest:.38,side:THREE.FrontSide});
-   inst(parent,new THREE.PlaneGeometry(1,1),m,portraits[i]);
+   const m=crowd.animate(new THREE.MeshBasicMaterial({color:real?'#adaab0':'#c9bbc4',map,alphaTest:.38,side:THREE.FrontSide}));
+   const cards=inst(parent,new THREE.PlaneGeometry(1,1,1,5),m,portraits[i]);if(cards)CrowdDirector.seat(cards,portraitFans[i]);
   }
   portraitAtlas.dispose();
  },undefined,()=>{portraitAtlas.dispose();});

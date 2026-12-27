@@ -227,7 +227,7 @@ export function hairGeometry(style,seed,arcade){
  if(style==='flattop'){
   const g=new THREE.CylinderGeometry(1,1,1,40,10,false),P=g.attributes.position,C=new Float32Array(P.count*3);
   for(let i=0;i<P.count;i++){const x=P.getX(i),t=P.getY(i)+.5,z=P.getZ(i),f=noise2(x*30+t*21+50,z*30+t*17+50),round=1-.13*ss(.55,1,t)**2,w=lerp(.0725,.0790,t)*round,d=lerp(.094,.094,t)*round;
-   P.setXYZ(i,x*w*(1+(f-.5)*.07),lerp(1.676,1.750,t)-(t>.45?.026*(t-.45)/.55*Math.hypot(x,z)**3:0)+(f-.5)*.007*t+z*.006,.048+z*d*(1+(f-.5)*.07));C.fill(.7+f*.5,i*3,i*3+3);}
+   P.setXYZ(i,x*w*(1+(f-.5)*.07),lerp(1.676,1.750,t)-(t>.45?.009*(t-.45)/.55*Math.hypot(x,z)**3:0)+(f-.5)*.007*t+z*.006,.048+z*d*(1+(f-.5)*.07));C.fill(.7+f*.5,i*3,i*3+3);}
   g.setAttribute('color',new THREE.BufferAttribute(C,3));g.deleteAttribute('uv');g.computeVertexNormals();return join([g]);
  }
  const parts=[];

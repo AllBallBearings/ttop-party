@@ -72,7 +72,7 @@ function uniformAtlas(character,team,away,real){
 const surfaceFns=`
  varying vec3 vRest;varying vec4 vLimb;varying vec4 vTint;
  uniform sampler2D athleteAtlas,headMap,inkMap;uniform vec3 athleteTrim,athleteBody,athleteSkin,hairColor,lipColor,inkColor;
- uniform float inkAmount,muscle;uniform vec4 gearArm,gearLeg;
+ uniform float inkAmount,muscle;uniform vec4 gearArm,gearLeg,face;
  float athleteHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
  float athleteNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(mix(athleteHash(i),athleteHash(i+vec3(1,0,0)),f.x),mix(athleteHash(i+vec3(0,1,0)),athleteHash(i+vec3(1,1,0)),f.x),f.y),
@@ -112,9 +112,25 @@ function buildBase(){
  const {root,byName}=skeletonFrom(template);root.updateMatrixWorld(true);
  const at3=name=>byName[name].getWorldPosition(new THREE.Vector3());
  base.joints=Object.fromEntries(['l','r'].map(k=>[k,{shoulder:at3('upperarm_'+k),elbow:at3('lowerarm_'+k),wrist:at3('hand_'+k),hip:at3('thigh_'+k),knee:at3('calf_'+k),ankle:at3('foot_'+k)}]));
- prepareLimbs(base,base.joints);
+ prepareLimbs(base,base.joints);splitLips(base);
  base.shared={skinIndex:new THREE.BufferAttribute(base.skinIndex,4),skinWeight:new THREE.BufferAttribute(base.skinWeight,4),tint:new THREE.BufferAttribute(base.tint,4),limb:new THREE.BufferAttribute(base.limb,4),index:new THREE.BufferAttribute(base.index,1)};
  return base;
+}
+// Which lip does a vertex belong to? The closed lips touch, so height cannot
+// tell; walk the surface from the nose and from the chin and see which is nearer.
+// Stored in limb.x of head vertices, which no limb uses: +1 lower jaw, -1 upper.
+function splitLips(base){
+ const P=base.position,near=i=>Math.abs(P[i*3])<.05&&P[i*3+1]>1.51&&P[i*3+1]<1.59&&P[i*3+2]>.105&&base.tint[i*4+3]===1;
+ const weld=new Map(),nodes=[],id=new Int32Array(P.length/3).fill(-1);
+ for(let i=0;i<id.length;i++)if(near(i)){const k=[0,1,2].map(d=>Math.round(P[i*3+d]*2e5)).join();if(!weld.has(k)){weld.set(k,nodes.length);nodes.push({i,to:[]});}id[i]=weld.get(k);}
+ for(let t=0;t<base.index.length;t+=3)for(let e=0;e<3;e++){const a=id[base.index[t+e]],b=id[base.index[t+(e+1)%3]];if(a>=0&&b>=0&&a!==b){nodes[a].to.push(b);nodes[b].to.push(a);}}
+ const walk=seed=>{const dist=nodes.map(n=>seed(P[n.i*3+1],P[n.i*3+2])?0:Infinity),queue=dist.flatMap((d,k)=>d===0?[k]:[]);
+  while(queue.length){const k=queue.shift(),a=nodes[k].i*3;for(const j of nodes[k].to){const b=nodes[j].i*3,d=dist[k]+Math.hypot(P[a]-P[b],P[a+1]-P[b+1],P[a+2]-P[b+2]);if(d<dist[j]-1e-7){dist[j]=d;queue.push(j);}}}return dist;};
+ const up=walk((y,z)=>y>1.5575&&z>.1535),low=walk((y,z)=>y<1.5445&&y>1.535&&z>.150);
+ for(let i=0;i<id.length;i++){
+  const y=P[i*3+1];if(y<1.45||Math.abs(base.limb[i*4+3])>.4)continue;
+  base.limb[i*4]=id[i]>=0?(low[id[i]]<=up[id[i]]?1:-1):base.tint[i*4+3]>.25&&base.tint[i*4+3]<.35?-1:y<1.549?1:-1; // teeth: the upper row shows
+ }
 }
 function skeletonFrom({doc,skin}){
  const jointSet=new Set(skin.joints),nodes=doc.nodes.map((n,i)=>jointSet.has(i)?new THREE.Bone():new THREE.Group());
@@ -122,6 +138,28 @@ function skeletonFrom({doc,skin}){
  const root=new THREE.Group();for(const i of doc.scenes[doc.scene||0].nodes)root.add(nodes[i]);
  const bones=skin.joints.map(i=>nodes[i]);return {root,nodes,bones,byName:Object.fromEntries(bones.map(b=>[b.name,b]))};
 }
+// Facial expression as soft displacement around rest-pose landmarks, so every
+// sculpted face shares it. Lips part, corners pull, cheeks lift, brows move.
+const faceMotion=`
+ if(rest.y>1.47&&rest.y<1.70&&rest.z>.03){
+  float fx=abs(rest.x),sx=sign(rest.x),front=smoothstep(.08,.125,rest.z);
+  vec2 dc=vec2(fx-.027,rest.y-1.549);float corner=exp(-dot(dc,dc)/.00022)*front;
+  vec2 dk=vec2(fx-.042,rest.y-1.585);float cheek=exp(-dot(dk,dk)/.00045)*front;
+  float up=max(face.x,0.)*1.55,down=max(-face.x,0.)*1.5;
+  transformed+=corner*vec3(sx*(up*.0065-down*.001),up*.0075-down*.0065,-up*.0025);
+  transformed+=cheek*up*vec3(sx*.0015,.0040,.0032);
+  // Jaw hinges below the ears: everything under the lip line swings down.
+  float taper=1.-smoothstep(.013,.029,fx);
+  float jaw=step(0.,limb.x)*smoothstep(1.478,1.500,rest.y)*smoothstep(.035,.115,rest.z)*(1.-smoothstep(.035,.075,fx)*.75)*mix(taper,1.,smoothstep(1.546,1.527,rest.y));
+  transformed.y-=face.y*jaw*.021;transformed.z-=face.y*jaw*.005;
+  float upper=step(limb.x,0.)*step(1.54,rest.y)*(1.-smoothstep(1.558,1.572,rest.y))*taper*front;
+  transformed.y+=face.y*upper*.0035;
+  float brow=smoothstep(1.632,1.641,rest.y)*(1.-smoothstep(1.652,1.672,rest.y))*front*(1.-smoothstep(.045,.065,fx));
+  float inner=1.-smoothstep(.008,.036,fx);
+  transformed.y+=brow*(max(face.z,0.)*.0105+min(face.z,0.)*(.0020+.0085*inner));
+  transformed.x+=brow*inner*sx*min(face.z,0.)*.0025;
+ }
+`;
 const HAIR_COLORS=['#15100e','#1b1310','#241711','#0f0d0e'];
 function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
  const body=away&&real?'#e7e7e2':team.color,trim=away&&real?team.color:team.accent,gear=look.gear,skin=new THREE.Color(character.skin);
@@ -134,6 +172,7 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
   lipColor:{value:skin.clone().multiply(new THREE.Color(.86,.50,.50)).lerp(new THREE.Color(.42,.13,.12),.22)},
   inkColor:{value:new THREE.Color(.035,.045,.055)},inkAmount:{value:lum>.22?.78:.86},
   // Arm covers: sleeve start per side, wristband, then legs: pad L/R, sleeve R.
+  face:{value:new THREE.Vector4()}, // smile(-1..1), open, brow(-1..1), eyelids
   gearArm:{value:new THREE.Vector4(gear.sleeveL?1:0,gear.sleeveR?1:0,gear.wristL?1:0,gear.wristR?1:0)},
   gearLeg:{value:new THREE.Vector4(gear.kneeL?1:0,gear.kneeR?1:0,gear.legR?1:0,gear.headband?1:0)},
   muscle:{value:real?.35+look.mus*.85:.9+look.mus*.6},
@@ -250,7 +289,17 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
    painted=mix(painted,sock,sockMask);
    painted=mix(painted,shoe,shoeMask);
    float isBody=step(.9,vTint.a);
-   diffuseColor.rgb=mix(vTint.rgb,painted,isBody);
+   // Dark behind parted lips; eyelids slide down over the eyeball.
+   float inside=(1.-smoothstep(.1520,.1532,rp.z+16.*ax*ax))*step(ax,.030)*step(1.5420,rp.y)*step(rp.y,1.5625)*step(.10,rp.z);
+   painted=mix(painted,vec3(.055,.012,.012),inside);
+   vec3 tint=vTint.rgb;
+   float teeth=step(.25,vTint.a)*(1.-step(.35,vTint.a))*step(rp.y,1.60);
+   tint=mix(tint,vec3(.05,.01,.01),teeth*step(rp.y,mix(1.538,1.5450,smoothstep(.45,.9,face.y))));
+   float eye=step(.1,vTint.a)*(1.-step(.25,vTint.a));
+   float lid=1.6292-.0185*face.w-1.6*(ax-.031)*(ax-.031)*(1.-face.w);
+   tint=mix(tint,athleteSkin*.80,eye*smoothstep(lid-.0006,lid+.0006,rp.y));
+   tint=mix(tint,vec3(.02),eye*(1.-smoothstep(.0008,.0022,abs(rp.y-lid)))*.85);
+   diffuseColor.rgb=mix(tint,painted,isBody);
    float clothMask=max(max(max(shirt,shortMask),sockMask),cover)*isBody;
    float bare=isBody*(1.-clothMask)*(1.-shoeMask)*(1.-hairMask);
    float pixelFootprint=length(fwidth(rp))*500.;
@@ -261,7 +310,7 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
  `;
  m.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
-  shader.vertexShader='attribute vec4 tint;attribute vec4 limb;varying vec3 vRest;varying vec4 vLimb;varying vec4 vTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=REST;vLimb=limb;vTint=tint;'.replace('REST','rest')).replace('void main() {','attribute vec3 rest;\nvoid main() {');
+  shader.vertexShader='uniform vec4 face;attribute vec4 tint;attribute vec4 limb;varying vec3 vRest;varying vec4 vLimb;varying vec4 vTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=rest;vLimb=limb;vTint=tint;'+faceMotion).replace('void main() {','attribute vec3 rest;\nvoid main() {');
   shader.fragmentShader=surfaceFns+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+surface);
   if(real){
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -280,7 +329,8 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
    `);
   }
  };
- m.customProgramCacheKey=()=>'athlete-v5-'+(real?'pbr':'toon')+(detail?'-hi':'');
+ m.userData.face=uniforms.face.value;
+ m.customProgramCacheKey=()=>'athlete-v6-'+(real?'pbr':'toon')+(detail?'-hi':'');
  return m;
 }
 let blankInk;
@@ -321,7 +371,7 @@ export function createAthleteRig(root,character,team,bigHeads,real=true,away=fal
  // Realistic players are true to the court's scale. Arcade stays larger than life.
  const height=playerHeight(look),scale=real?height/(CROWN+lift):1.02+(look.h-74)*.011;
  model.scale.set(scale*(real?1:1.10),scale,scale*(real?1:1.08));
- return {model,bones:byName,rest,skeleton,ownedMaterials:[material],textures:[atlas,mask,...(ink?[ink]:[])],geometry:g,look,scale,height:real?height:scale*(CROWN+lift),real,courtRoot:root.parent?.parent,action:null,phase:0,lastClock:0};
+ return {model,bones:byName,rest,skeleton,ownedMaterials:[material],textures:[atlas,mask,...(ink?[ink]:[])],geometry:g,look,face:material.userData.face,scale,height:real?height:scale*(CROWN+lift),real,courtRoot:root.parent?.parent,action:null,phase:0,lastClock:0};
 }
 function aim(v,boneName,x,y,z){
  const b=v.bones[boneName];if(!b)return;

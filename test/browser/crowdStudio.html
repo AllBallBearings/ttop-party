@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Crowd studio</title><style>body{margin:0;background:#111}</style>
+<!-- Development page: the crowd up close. ?mode=arcade&home=1&away=-.6&t=3&zoom=near|wide&flash&wave=0 -->
+<script type="module">
+import * as THREE from '/public/vendor/three/three.module.js';
+import {buildArena} from '/public/js/games/basketballArenaArt.js';
+import {buildArcadeArena} from '/public/js/games/basketballArcadeArena.js';
+import {TabletopBasketballEngine} from '/public/js/shared/tabletopBasketballEngine.js';
+const q=new URLSearchParams(location.search),real=q.get('mode')!=='arcade',num=(k,d)=>q.has(k)?+q.get(k):d;
+const config=new TabletopBasketballEngine([{id:'a',name:'A'}],{},Math.random,{}).getStaticConfig();
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(innerWidth,innerHeight);document.body.append(r.domElement);
+const scene=new THREE.Scene(),group=new THREE.Group();scene.background=new THREE.Color('#10131c');scene.add(group,new THREE.HemisphereLight(0xe4ebff,0x4a3e39,1.6));
+const sun=new THREE.DirectionalLight(0xfff3e3,2);sun.position.set(6,9,4);scene.add(sun);
+const arena=real?buildArena(group,config,true):buildArcadeArena(group,config);arena.grandstand.visible=true;const c=arena.crowd,u=c.uniforms;
+u.cBall.value.set(0,1,num('ball',5));u.cHome.value=num('home',0);u.cAway.value=num('away',0);u.cLean.value=num('lean',0);u.cTime.value=num('t',3);u.cWave.value=num('wave',-99);u.cFlash.value=q.has('flash')?num('t',3)-.6:-9;
+const near=q.get('zoom')!=='wide',cam=new THREE.PerspectiveCamera(near?22:50,innerWidth/innerHeight,.05,80);cam.position.set(near?0:5,near?3.0:3.6,near?2:0);cam.lookAt(-8.6,1.7,near?2:0);
+await new Promise(d=>setTimeout(d,1500));r.render(scene,cam);window.done={calls:r.info.render.calls,triangles:r.info.render.triangles};
+</script>

@@ -1,11 +1,11 @@
 import * as THREE from '../../vendor/three/three.module.js';
+import {clamp,smooth,twoBone,modelPoint} from './basketballIK.js';
+import {spinAngle,bodyLean,finishShot,celebrate,lookAt,relaxHands} from './basketballMoves.js';
 
 // Recorded, offline retargeted CMU clip library. No source BVH or general
 // motion-processing dependency is downloaded by the game.
 let motionPromise, library;
-const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), smooth=t=>t*t*(3-2*t);
-const up=new THREE.Vector3(0,1,0),tmpA=new THREE.Vector3(),tmpB=new THREE.Vector3(),tmpC=new THREE.Vector3(),tmpD=new THREE.Vector3(),tmpE=new THREE.Vector3(),tmpF=new THREE.Vector3(),tmpG=new THREE.Vector3();
-const localQ=new THREE.Quaternion(),worldQ=new THREE.Quaternion(),turnQ=new THREE.Quaternion(),footQ=new THREE.Quaternion(),modelQ=new THREE.Quaternion(),qa=new THREE.Quaternion(),qb=new THREE.Quaternion();
+const tmpA=new THREE.Vector3(),tmpB=new THREE.Vector3(),qa=new THREE.Quaternion(),qb=new THREE.Quaternion();
 export function prepareRecordedMotion(){
  if(!motionPromise)motionPromise=fetch(new URL('../../assets/tabletop-basketball/motions.json',import.meta.url)).then(r=>{
   if(!r.ok)throw Error('motion asset '+r.status);return r.json();
@@ -27,6 +27,15 @@ export function recordedMotionReady(){return !!library;}
 function stateFor(v,clock,p){
  return v.recorded={clip:null,lastClock:clock,time:p.index*.17,transition:0,from:library.bones.map(b=>v.bones[b].quaternion.clone()),fromY:v.model.position.y,fromContacts:[0,0],contacts:[0,0],y:v.model.position.y,locks:[null,null],lockWeights:[0,0],lastAction:null,actionStart:clock,actionId:null,poseCount:0};
 }
+// The rig is an exact left/right mirror, so any clip can be played left-handed.
+let mirrorOf;
+function mirrorPose(out,vals,scratch){
+ mirrorOf||=library.bones.map(b=>library.bones.indexOf(/_l$/.test(b)?b.replace(/_l$/,'_r'):b.replace(/_r$/,'_l')));
+ for(let j=0;j<out.length;j++)scratch[j].copy(out[mirrorOf[j]]);
+ for(let j=0;j<out.length;j++)out[j].set(scratch[j].x,-scratch[j].y,-scratch[j].z,scratch[j].w);
+ [vals[1],vals[2]]=[vals[2],vals[1]];
+}
+const HANDED=new Set(['dribbleIdle','dribbleRun','drive','juke','pivot','layup']);
 function sample(c,t,out){
  const frames=c.frames,position=clamp(t,0,1)*(frames-1),i=Math.min(frames-2,Math.floor(position)),f=position-i,a=i*library.stride,b=(i+1)*library.stride;
  for(let j=0;j<library.bones.length;j++){
@@ -35,33 +44,6 @@ function sample(c,t,out){
  }
  const end=library.stride-3;
  return [THREE.MathUtils.lerp(c.samples[a+end],c.samples[b+end],f),THREE.MathUtils.lerp(c.samples[a+end+1],c.samples[b+end+1],f),THREE.MathUtils.lerp(c.samples[a+end+2],c.samples[b+end+2],f)];
-}
-function solveBoneDirection(v,b,target){
- b.getWorldPosition(tmpF);v.model.worldToLocal(tmpF);tmpG.copy(target).sub(tmpF);
- if(tmpG.lengthSq()<1e-8)return;
- v.model.getWorldQuaternion(modelQ);b.parent.getWorldQuaternion(worldQ).invert();
- tmpG.normalize().applyQuaternion(modelQ).applyQuaternion(worldQ);
- localQ.copy(b.quaternion);tmpF.copy(up).applyQuaternion(localQ);turnQ.setFromUnitVectors(tmpF,tmpG);b.quaternion.copy(turnQ.multiply(localQ));b.updateMatrixWorld(true);
-}
-function modelPoint(v,b,out){b.getWorldPosition(out);return v.model.worldToLocal(out);}
-// Analytic two-bone positional IK using the recorded knee/elbow bend plane.
-// Keep the end joint's captured absolute orientation, preserving shoe sole
-// and wrist attitude instead of replacing the whole animation with IK.
-function twoBone(v,first,second,end,target,weight){
- if(weight<.01)return;
- const a=v.bones[first],b=v.bones[second],c=v.bones[end];
- modelPoint(v,a,tmpA);modelPoint(v,b,tmpB);modelPoint(v,c,tmpC);
- const L1=tmpA.distanceTo(tmpB),L2=tmpB.distanceTo(tmpC);
- tmpD.copy(tmpC).lerp(target,clamp(weight,0,1)).sub(tmpA);
- const raw=tmpD.length();if(raw<.001||L1<.01||L2<.01)return;
- const d=clamp(raw,Math.abs(L1-L2)+.004,L1+L2-.003);tmpD.multiplyScalar(1/raw);
- const along=(L1*L1-L2*L2+d*d)/(2*d),height=Math.sqrt(Math.max(0,L1*L1-along*along));
- tmpE.copy(tmpB).sub(tmpA);tmpE.addScaledVector(tmpD,-tmpE.dot(tmpD));
- if(tmpE.lengthSq()<1e-7){tmpE.set(0,0,1);tmpE.addScaledVector(tmpD,-tmpE.dot(tmpD));if(tmpE.lengthSq()<1e-7)tmpE.set(1,0,0);}
- tmpE.normalize().multiplyScalar(height).addScaledVector(tmpD,along).add(tmpA);
- tmpC.copy(tmpA).addScaledVector(tmpD,d);
- c.getWorldQuaternion(footQ);solveBoneDirection(v,a,tmpE);solveBoneDirection(v,b,tmpC);
- c.parent.getWorldQuaternion(worldQ).invert();c.quaternion.copy(worldQ.multiply(footQ));c.updateMatrixWorld(true);
 }
 function lockFeet(v,s,dt,speed,action){
  const court=v.courtRoot;if(!court)return;
@@ -87,16 +69,22 @@ function lockFeet(v,s,dt,speed,action){
 function guideBall(v,s,p,ball,owns){
  if(!ball||!owns||!v.courtRoot)return;
  const gathering=ball.gatherRemaining>0||p.charge>.02;
- if(!gathering&&(ball.mode!=='controlled'||ball.y<.60))return;
- const weight=gathering?.80:smooth(clamp((ball.y-.60)/.33,0,1))*.74;
- if(weight<.02)return;
+ if(!gathering&&ball.mode!=='controlled')return;
  const target=new THREE.Vector3(ball.x,ball.y,ball.z);v.courtRoot.localToWorld(target);v.model.worldToLocal(target);
- const r=target.clone();r.y+=gathering?.06:.12;r.x-=gathering?.10:0;
- twoBone(v,'upperarm_r','lowerarm_r','hand_r',r,weight);
- if(gathering){const l=target.clone();l.x+=.10;l.y+=.06;twoBone(v,'upperarm_l','lowerarm_l','hand_l',l,weight*.8);}
+ if(!gathering){
+  // Whichever hand the ball is nearer to meets it, rides it down and lets go.
+  const side=target.x<0?'r':'l',weight=smooth(clamp((ball.y-.42)/.30,0,1))*clamp(Math.abs(target.x)/.10,.25,1)*.88;
+  if(weight<.02)return;
+  target.y+=.13;twoBone(v,'upperarm_'+side,'lowerarm_'+side,'hand_'+side,target,weight);return;
+ }
+ const main=p.move==='layup'&&p.action==='shoot'&&(v.hand??1)<0?'l':'r',other=main==='r'?'l':'r',sx=main==='r'?-1:1;
+ const layup=p.move==='layup'&&p.action==='shoot',late=layup?1-ball.gatherRemaining/ball.gatherDuration:0;
+ const m=target.clone();m.y+=layup?-.09:.06;m.x+=sx*(layup?.02:.10);
+ twoBone(v,'upperarm_'+main,'lowerarm_'+main,'hand_'+main,m,.80+.15*late);
+ const o=target.clone();o.x-=sx*.10;o.y+=.06;twoBone(v,'upperarm_'+other,'lowerarm_'+other,'hand_'+other,o,.64*(1-smooth(clamp((late-.45)/.3,0,1))));
 }
 function pick(p,owns,defending,speed,ball){
- if(p.action==='shoot')return 'shoot';
+ if(p.action==='shoot')return p.move==='layup'?'layup':'shoot';
  if(p.action==='dunk')return 'layup'; // real recorded lay-up is the nearest available dunk base
  if(p.action==='pass')return 'pass';
  if(p.action==='block')return 'blockBase'; // measured jumping reach adapted as block
@@ -142,10 +130,13 @@ export function animateRecorded(v,p,clock,owns,defending,ball){
  let s=v.recorded||stateFor(v,clock,p),dt=clamp(clock-s.lastClock,0,.08);s.lastClock=clock;
  const speed=Math.hypot(p.vx,p.vz),name=pick(p,owns,defending,speed,ball),c=library.clips[name];
  if(!c)return false;
+ const left=HANDED.has(name)&&(v.hand??1)<0,clipKey=left?name+'_left':name;
  const actionKey=p.actionId??p.action;
  if(s.lastAction!==actionKey){s.lastAction=actionKey;s.actionStart=clock;s.actionDuration=Math.max(.18,p.actionDuration||p.actionTime||.5);}
- if(name!==s.clip){
-  s.from=library.bones.map(b=>v.bones[b].quaternion.clone());s.fromY=v.model.position.y;s.fromContacts=s.contacts.slice();s.transition=0;s.clip=name;s.time=c.loop?(p.index*.19)%c.seconds:0;
+ if(clipKey!==s.clip){
+  s.from=library.bones.map(b=>v.bones[b].quaternion.clone());s.fromY=v.model.position.y;s.fromContacts=s.contacts.slice();s.transition=0;
+  // Keep the stride going when only the hand or the pace changes.
+  const running=/^(run|drive|dribbleRun)/;s.time=c.loop?(running.test(s.clip||'')&&running.test(name)?s.time%c.seconds:(p.index*.19)%c.seconds):0;s.clip=clipKey;
  }
  s.transition+=dt;
  const isCharge=name==='shoot'&&p.action!=='shoot';
@@ -171,6 +162,12 @@ export function animateRecorded(v,p,clock,owns,defending,ball){
   sample(library.clips.dribbleRun,(s.time/1.01)%1,dr);
   for(let j=0;j<library.bones.length;j++)if(/^(upperarm|lowerarm|hand|clavicle)/.test(library.bones[j]))out[j].slerp(dr[j],.80);
  }
+ // Jogging is a smaller stride, not a sprint in slow motion.
+ if(name==='run'&&speed<3.2){
+  const calm=s.calm||(s.calm=library.bones.map(()=>new THREE.Quaternion())),w=.5*(1-smooth(clamp((speed-.45)/2.75,0,1)));
+  sample(library.clips.idle,(clock*.45+p.index*.19)%1,calm);for(let j=0;j<out.length;j++)out[j].slerp(calm[j],w);
+ }
+ if(left)mirrorPose(out,vals,s.scratch||(s.scratch=library.bones.map(()=>new THREE.Quaternion())));
  const blend=smooth(clamp(s.transition/(v.real?(isCharge?.10:.16):.075),0,1));
  for(let j=0;j<library.bones.length;j++)v.bones[library.bones[j]].quaternion.copy(s.from[j]).slerp(out[j],blend).normalize();
  const y=THREE.MathUtils.lerp(s.fromY,vals[0],blend);
@@ -183,7 +180,8 @@ export function animateRecorded(v,p,clock,owns,defending,ball){
  }
  s.y=y;s.contacts[0]=THREE.MathUtils.lerp(s.fromContacts[0],vals[1],blend);s.contacts[1]=THREE.MathUtils.lerp(s.fromContacts[1],vals[2],blend);
  v.model.position.y=y*v.scale;if(!v.real&&y>0&&(name==='shoot'||name==='blockBase'))v.model.position.y*=1.35;v.model.rotation.set(0,0,0);
- if(p.action==='dunk'&&p.actionDuration>0){poseDunk(v,s,p,ball);return finish(v,s,name,phase,speed);}
+ if(p.action==='dunk'&&p.actionDuration>0){poseDunk(v,s,p,ball);lookAt(v,s,p,ball,dt,owns);return finish(v,s,name,phase,speed);}
+ bodyLean(v,s,p,dt,speed);if(p.action==='spin')v.model.rotation.y=spinAngle(p,v.hand??1);
  // Face the ball in a defensive stance. The host remains authoritative for
  // navigation direction; this is solely a visible body orientation.
  if(defending&&ball&&(name==='guard'||name==='defense')){
@@ -192,12 +190,13 @@ export function animateRecorded(v,p,clock,owns,defending,ball){
   v.model.rotation.y=clamp(delta,-1.55,1.55);
  }
  v.model.updateMatrixWorld(true);
- if(v.real)lockFeet(v,s,dt,speed,p.action);guideBall(v,s,p,ball,owns);
+ if(v.real&&p.action!=='spin')lockFeet(v,s,dt,speed,p.action);guideBall(v,s,p,ball,owns);
+ finishShot(v,s,p,ball);celebrate(v,s,p,clock,owns);lookAt(v,s,p,ball,dt,owns);relaxHands(v,s,p,owns);
  return finish(v,s,name,phase,speed);
 }
 function finish(v,s,name,phase,speed){
  v.footContacts=[];s.contactActive??=[false,false];
  for(let i=0;i<2;i++){if(s.contacts[i]>.58&&!s.contactActive[i]){s.contactActive[i]=true;if(speed>.4)v.footContacts.push({side:i===0?'l':'r',strength:clamp(speed/4.5,.18,1),squeak:name==='defense'||name==='pivot'||name==='juke'});}else if(s.contacts[i]<.38)s.contactActive[i]=false;}
- s.poseCount++;v.model.userData.recordedMotion={clip:name,phase,poseCount:s.poseCount,contacts:s.contacts.slice()};
+ s.poseCount++;v.model.userData.recordedMotion={clip:name,left:/_left$/.test(s.clip||''),phase,poseCount:s.poseCount,contacts:s.contacts.slice()};
  return true;
 }
