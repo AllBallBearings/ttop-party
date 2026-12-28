@@ -21,6 +21,7 @@ const server = http.createServer(async (req, res) => {
 });
 // --qr uses the printable payload. Add --portrait to test the narrower view.
 const qr = process.argv.includes('--qr');
+const realistic = process.argv.includes('--realistic');
 const landscape = qr && !process.argv.includes('--portrait');
 const scene = defaultScene(1);
 if (qr) {
@@ -48,7 +49,7 @@ const browser = await chromium.launch({
 });
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const page = await browser.newPage({ viewport: landscape ? { width: 844, height: 390 } : { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: landscape ? { width: 844, height: 390 } : { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: realistic ? 1 : 2 });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('websocket', () => errors.push('Unexpected relay connection'));
@@ -56,9 +57,10 @@ try {
   await page.goto(url + 'crashout.html');
   const model = await page.locator('a[rel=ar]').getAttribute('href');
   assert.ok((await page.request.get(new URL(model, url).href)).ok());
-  await page.locator('#play').evaluate(a => { a.href += '&debug'; });
-  await page.tap('#play');
-  await page.waitForURL('**/?crashout=surface&debug');
+  const link=realistic?'#realPlay':'#play';
+  await page.locator(link).evaluate(a => { a.href += '&debug'; });
+  await page.tap(link);
+  await page.waitForURL(realistic?'**/?crashout=surface&style=realistic&debug':'**/?crashout=surface&debug');
   await page.addStyleTag({ content: 'pre { display:none !important }' });
   if (qr) {
     await page.waitForFunction(() => window.__tabletop?.arTracker.anchorSource === 'marker', null, { timeout: 45000 });
@@ -79,6 +81,10 @@ try {
     const span = edge(-26).distanceTo(edge(26));
     return { span, source: t.anchorSource, start: screen(player).x, junction: screen(course).toArray().slice(0, 2), up: up.toArray() };
   });
+  if(realistic){
+    await page.waitForFunction(()=>{const t=window.__tabletop,c=t.crashoutClient;return c?.realistic&&c.vehicles.every(v=>v.assetReady)&&!c.backdrop.visible&&!c.sky.visible&&t.arTracker.ar.renderVirtualScene===null;},null,{timeout:60000});
+    assert.equal(await page.getAttribute('body','data-crashout-style'),'realistic');
+  }
   const projection = await project();
   console.log(projection);
   if (process.env.CRASHOUT_SHOTS) await page.screenshot({

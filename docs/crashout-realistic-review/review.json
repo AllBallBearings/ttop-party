@@ -1,0 +1,80 @@
+[
+  {
+    "style": "voxel",
+    "outcome": {
+      "collision": [
+        [
+          1,
+          4.1,
+          0.32,
+          0.65,
+          -5.09,
+          0,
+          1
+        ]
+      ],
+      "score": 37604,
+      "course": 0,
+      "frame": 123
+    },
+    "score": 88896,
+    "stats": {
+      "draws": 42,
+      "triangles": 252607,
+      "vehicles": 18,
+      "style": "voxel",
+      "fx": [
+        28,
+        1,
+        21,
+        42,
+        3
+      ],
+      "damage": 6
+    },
+    "masonry": {
+      "damage": 1,
+      "wall": true
+    }
+  },
+  {
+    "style": "realistic",
+    "outcome": {
+      "collision": [
+        [
+          1,
+          4.1,
+          0.32,
+          0.65,
+          -5.09,
+          0,
+          1
+        ]
+      ],
+      "score": 37604,
+      "course": 0,
+      "frame": 123
+    },
+    "score": 88896,
+    "stats": {
+      "draws": 67,
+      "triangles": 557114,
+      "vehicles": 18,
+      "style": "realistic",
+      "fx": [
+        29,
+        26,
+        6,
+        27,
+        14,
+        40,
+        4
+      ],
+      "damage": 6
+    },
+    "masonry": {
+      "damage": 1,
+      "wall": true
+    }
+  }
+]

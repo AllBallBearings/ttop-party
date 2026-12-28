@@ -1,0 +1,3 @@
+# Photographic lighting / reflections
+`street-light.hdr` is a linear-light downsample (512×256) of Poly Haven's [Pretville Street](https://polyhaven.com/a/pretville_street), original 1K Radiance HDR at [source](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/pretville_street_1k.hdr), original MD5 dd4af023e35921c0b414f5407d08d330.
+Poly Haven releases this HDRI under [CC0](https://polyhaven.com/license). It is used for illumination and vehicle reflections only, not as the city geometry or physical camera background. Free thanks to [Poly Haven donors](https://polyhaven.com/support-us). The vendored HDRLoader is from Three.js 0.183, MIT (license alongside the module).

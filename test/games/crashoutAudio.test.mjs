@@ -62,3 +62,16 @@ test('skipped frames preserve distinct materials and stereo direction, with blas
   assert.ok(samples.metal.includes(calls[1][0]) && calls[1][3] < 0);
   assert.ok(samples.stone.includes(calls[2][0]) && calls[2][3] > 0);
 });
+
+test('realistic mode selection is isolated and defaults to original voxel', () => {
+  const audio = new CrashoutAudio({});
+  assert.equal(audio.style,'voxel');
+  audio.setStyle('realistic');
+  assert.equal(audio.style,'realistic');
+  audio.recordedBank = {city:1};
+  audio.setStyle('voxel');
+  assert.equal(audio.recordedBank,null);
+  assert.equal(audio.bank,null);
+  assert.equal(audio.style,'voxel');
+  assert.equal(new CrashoutAudio({}, {style:'realistic'}).style,'realistic');
+});

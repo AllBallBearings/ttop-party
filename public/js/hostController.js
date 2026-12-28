@@ -1,5 +1,6 @@
 import { TabletopBasketballEngine } from './shared/tabletopBasketballEngine.js';
 import { normalizeBasketballOptions } from './shared/tabletopBasketballRoster.js';
+import { normalizeCrashoutPresentation } from './shared/crashoutPresentation.js';
 import { CrashoutEngine } from './shared/crashoutEngine.js';
 import { StickmanShowdownEngine } from './shared/stickmanShowdownEngine.js';
 import { PixelHoopsEngine, normalizeBotDifficulty } from './shared/pixelHoopsEngine.js';
@@ -41,6 +42,7 @@ export class HostController {
     this.lastWinnerId = null;
     this.hoopsQueue = [];
     this.basketballOptions = normalizeBasketballOptions();
+    this.crashoutPresentation = normalizeCrashoutPresentation();
     this.participantReadiness = {};
   }
 
@@ -105,6 +107,13 @@ export class HostController {
     const def = getGameDefinition(gameId);
     if (!def || def.status !== 'playable') return;
     this.selectedGameId = def.id;
+    this._broadcastHostMeta();
+  }
+
+  setCrashoutPresentation(presentation) {
+    // This configures the next launch only. Running engine config stays frozen.
+    if (!this.active) return;
+    this.crashoutPresentation = normalizeCrashoutPresentation(presentation);
     this._broadcastHostMeta();
   }
 
@@ -196,7 +205,7 @@ export class HostController {
     };
     if (def.id === 'crashout') {
       const course = this.activeEngine instanceof CrashoutEngine ? this.activeEngine.course : 0;
-      this.activeEngine = new CrashoutEngine(roster, callbacks, course);
+      this.activeEngine = new CrashoutEngine(roster, callbacks, course, { presentation: this.crashoutPresentation });
     } else if (def.id === 'tabletop-basketball') {
       this.activeEngine = new TabletopBasketballEngine(roster, callbacks, Math.random, { ...this.basketballOptions, botDifficulty: this.botDifficulty });
     } else if (def.id === 'pixel-hoops') {
@@ -292,6 +301,7 @@ export class HostController {
       selectedGameId: this.selectedGameId,
       botDifficulty: this.botDifficulty,
       basketballOptions: this.basketballOptions,
+      crashoutPresentation: this.crashoutPresentation,
       participantReadiness: this.participantReadiness,
       tableScale: this.getBoardScale?.() ?? 1,
       inGame: Boolean(this.activeEngine),

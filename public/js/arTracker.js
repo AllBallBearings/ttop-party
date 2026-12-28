@@ -1,3 +1,4 @@
+import { HDRLoader } from '../vendor/three/HDRLoader.js';
 import { BasketballRetroPass } from './games/basketballRetroPass.js';
 // AR layer for the tabletop suite, built on the Plinth library
 // (public/lib/plinth). Keeps the interface app.js expects:
@@ -155,7 +156,10 @@ export class ARTracker {
 
   // Game-specific lighting preserves the other games and the physical AR pose.
   setGamePresentation(presentation) {
+    const crashoutReal = presentation === 'crashout-realistic';
+    const wasCrashoutReal = this.gamePresentation === 'crashout-realistic';
     this.gamePresentation = presentation;
+    if(crashoutReal !== wasCrashoutReal) this._setCrashoutEnvironment(crashoutReal);
     if(presentation==='arcade'){
       this.retroPass ||= new BasketballRetroPass(this.renderer);
       this.ar.renderVirtualScene=(scene,camera,overlay)=>this.retroPass.render(scene,camera,overlay);
@@ -175,11 +179,62 @@ export class ARTracker {
     dir.shadow.normalBias = basketball ? .026 : 0;
     dir.shadow.bias = basketball ? -.0001 : 0;
     dir.shadow.radius = basketball ? 2.5 : 1;
+    if(crashoutReal){
+      hemi.color.set(0xcde2f3);
+      hemi.groundColor.set(0x595248);
+      dir.color.set(0xffe5c8);
+      this.lightPreset={hemi:.77,key:2.0,fill:.28};
+      dir.position.set(-8,15,9);
+      dir.shadow.normalBias=.018;
+      dir.shadow.bias=-.0001;
+      dir.shadow.radius=2.0;
+    }
     this._applyGameLights(1);
     if(basketball){
       this.previewAngle = window.innerWidth > window.innerHeight ? (realistic?1.14:1.40) : .12;
       this.previewPitch = realistic?.64:.53;
     }
+  }
+
+  _setCrashoutEnvironment(enabled) {
+    const token = this.crashoutEnvironmentToken = (this.crashoutEnvironmentToken || 0) + 1;
+    if (!enabled) {
+      if (this.crashoutOldLighting) {
+        this.scene.environment = this.crashoutOldLighting.env;
+        this.scene.environmentIntensity = this.crashoutOldLighting.intensity;
+        this.renderer.toneMapping = this.crashoutOldLighting.mapping;
+        this.renderer.toneMappingExposure = this.crashoutOldLighting.exposure;
+        this.renderer.shadowMap.autoUpdate=this.crashoutOldLighting.autoShadows;
+        const shadow=this.lights.dir.shadow;
+        if(shadow.mapSize.x!==this.crashoutOldLighting.shadowSize){shadow.map?.dispose();shadow.map=null;shadow.mapSize.setScalar(this.crashoutOldLighting.shadowSize);}
+        this.renderer.shadowMap.needsUpdate=true;
+      }
+      this.crashoutEnvironment?.dispose();
+      this.crashoutEnvironment=null;
+      this.crashoutOldLighting=null;
+      return;
+    }
+    this.crashoutOldLighting = {env:this.scene.environment,intensity:this.scene.environmentIntensity,
+      mapping:this.renderer.toneMapping,exposure:this.renderer.toneMappingExposure,autoShadows:this.renderer.shadowMap.autoUpdate,shadowSize:this.lights.dir.shadow.mapSize.x};
+    this.crashoutQuality={frame:0,average:0,samples:0,last:performance.now(),level:0};
+    // A 1024 shadow map is enough at phone/table scale and avoids allocating a
+    // 2048 map for the densely modeled city. Dynamic contact shadows remain.
+    if(innerWidth<800||navigator.hardwareConcurrency<=4){
+      const shadow=this.lights.dir.shadow;
+      shadow.map?.dispose();shadow.map=null;shadow.mapSize.setScalar(1024);
+    }
+    this.renderer.shadowMap.autoUpdate=false;
+    this.renderer.shadowMap.needsUpdate=true;
+    this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure=1.05;
+    this.scene.environmentIntensity=.85;
+    // This is only lighting/reflection data, not a photographic background.
+    // In AR the physical camera pass remains unmodified.
+    new HDRLoader().loadAsync(new URL('../assets/crashout/realistic/street-light.hdr',import.meta.url).href).then(texture=>{
+      if(this.crashoutEnvironmentToken!==token||this.gamePresentation!=='crashout-realistic'){texture.dispose();return;}
+      texture.mapping=THREE.EquirectangularReflectionMapping;
+      this.crashoutEnvironment=texture;this.scene.environment=texture;
+    }).catch(error=>console.warn('Crashout street lighting unavailable; using direct lighting',error));
   }
 
   _applyGameLights(scale) {
@@ -464,6 +519,16 @@ export class ARTracker {
   }
 
   update(dt, previewView) {
+    if(this.gamePresentation==='crashout-realistic'&&this.crashoutQuality){
+      const q=this.crashoutQuality,now=performance.now(),elapsed=now-q.last;q.last=now;
+      // Loading/background-tab pauses are not samples of steady rendering.
+      if(elapsed>0&&elapsed<500){
+        q.average=q.samples?q.average*.94+elapsed*.06:elapsed;q.samples++;
+        if(q.samples>45&&q.average>42)q.level=Math.max(1,q.level);
+        if(q.samples>90&&q.average>57)q.level=2;
+      }
+      if(++q.frame%(q.level===2?6:q.level===1?4:2)===0)this.renderer.shadowMap.needsUpdate=true;
+    }
     if (this.mode === 'preview') {
       this.previewEnv.visible = !previewView && !this.gamePresentation;
       this._applyGameLights(1);
