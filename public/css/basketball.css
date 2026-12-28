@@ -47,13 +47,6 @@ body.tabletop-basketball-active:not(.basketball-realistic) .bb-game-event {
   background:linear-gradient(105deg,#ffb642,#ffdc6b); color:#2d1722; border:1px solid #fff0b0;
   font-style:italic; transform:translateX(-50%) skewX(-5deg);
 }
-.basketball-camera-option[aria-pressed=true] { border-color:#fee0a1!important; color:#ffe2a4!important; }
-/* Reserve the joystick and action-button zone on narrow touch screens. */
-@media(max-width:600px) {
-  .basketball-extra-controls { bottom:calc(env(safe-area-inset-bottom,0px) + 178px)!important; gap:4px!important; }
-  .basketball-extra-controls button { padding-inline:7px!important; }
-}
-
 /* Truly separate coin-op pixel HUD. Pixel framebuffer affects only virtual
    geometry; DOM display stays readable on a modern high-DPI phone. */
 @font-face {
@@ -114,3 +107,60 @@ body.tabletop-basketball-active.basketball-realistic .basketball-scoreboard {
 body.basketball-realistic .bb-team {background:linear-gradient(160deg,var(--team-color),#121923);border:0;border-left:3px solid var(--team-color);}
 body.basketball-realistic .bb-team-name {font-weight:800;letter-spacing:.10em;}
 body.basketball-realistic .bb-team-points {font-weight:850;}
+
+/* ------------------------------------------------------------------ gamepad
+   Console-style touch layout: stick left, four face buttons in a diamond on
+   the right, turbo on the right shoulder, view/substitute on the left one.
+   Glyphs and colours are this game's own. */
+.basketball-extra-controls{position:fixed;inset:0;z-index:9;pointer-events:none;
+ --pad:168px;--face:62px;--pad-r:max(16px,env(safe-area-inset-right));--pad-b:max(18px,env(safe-area-inset-bottom));}
+body.tabletop-basketball-active .right-controls{width:168px;height:168px;display:block;gap:0;
+ right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));
+ border-radius:50%;background:radial-gradient(circle,#0b1220a6 0 58%,#0b122052 72%,#0b122000 74%);}
+body.tabletop-basketball-active .right-controls .action-btn,.basketball-extra-controls .bb-face{
+ position:absolute;box-sizing:border-box;width:62px;height:62px;margin:0;padding:0;border-radius:50%;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#fff;
+ pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;
+ border:1px solid #ffffff3d;
+ background:radial-gradient(circle at 50% 22%,#ffffff3a,#ffffff00 46%),linear-gradient(180deg,color-mix(in srgb,var(--key) 82%,#fff),var(--key) 45%,color-mix(in srgb,var(--key) 62%,#000));
+ box-shadow:0 4px 0 color-mix(in srgb,var(--key) 42%,#000),0 8px 14px #0009,inset 0 1px 1px #ffffff70;
+ transition:transform .06s,box-shadow .06s,filter .1s;}
+body.tabletop-basketball-active .right-controls .action-btn.pressed,.basketball-extra-controls .bb-face.pressed{
+ transform:translateY(4px);filter:brightness(1.2);box-shadow:0 0 0 color-mix(in srgb,var(--key) 42%,#000),0 2px 6px #0009,inset 0 2px 5px #0006;}
+body.tabletop-basketball-active .right-controls .jump-btn{--key:#2f7fd6;left:0;top:53px;}
+body.tabletop-basketball-active .right-controls .shoot-btn{--key:#d8433b;right:0;top:53px;overflow:visible;}
+.basketball-extra-controls .bb-switch{--key:#c98a1c;right:calc(var(--pad-r) + 53px);bottom:calc(var(--pad-b) + 106px);}
+.basketball-extra-controls .bb-pass{--key:#2b9a62;right:calc(var(--pad-r) + 53px);bottom:var(--pad-b);}
+body.tabletop-basketball-active .action-btn .btn-label,.bb-face .btn-label{font:800 9.5px/1 system-ui,sans-serif;letter-spacing:.04em;text-shadow:0 1px 2px #0009;}
+body.tabletop-basketball-active .action-btn .btn-icon,.bb-face .btn-icon{width:24px;height:24px;font-size:0;background:center/contain no-repeat;filter:drop-shadow(0 1px 1px #0008);}
+body.tabletop-basketball-active .action-btn[aria-label="SHOOT"] .btn-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20C6 9 12 5 18 9'/%3E%3Cpath d='M14.5 9.6 18.4 9.2 18 5.3'/%3E%3Cpath d='M12 17h9M13.5 17l1 4M19.5 17l-1 4'/%3E%3C/svg%3E");}
+body.tabletop-basketball-active .action-btn[aria-label="STEAL"] .btn-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h12M12 4l4 4-4 4'/%3E%3Cpath d='M20 16H8M12 12l-4 4 4 4'/%3E%3C/svg%3E");}
+body.tabletop-basketball-active .action-btn[aria-label="JUKE"] .btn-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 20l5-6-4-4 8-6'/%3E%3Cpath d='M10 4h4v4'/%3E%3Cpath d='M15 20l4-5'/%3E%3C/svg%3E");}
+body.tabletop-basketball-active .action-btn[aria-label="BLOCK"] .btn-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16'/%3E%3Cpath d='M12 21V9M7.5 13 12 8.500l4.500 4.500'/%3E%3C/svg%3E");}
+.bb-pass .btn-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5' cy='12' r='2.500'/%3E%3Cpath d='M10 12h10M16 7.500l4.500 4.500-4.500 4.500'/%3E%3C/svg%3E");}
+.bb-switch .btn-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='3'/%3E%3Cpath d='M3 19c0-4 2-5.500 5-5.500s5 1.500 5 5.500'/%3E%3Cpath d='M15 5h5v5M20 5l-5 5'/%3E%3C/svg%3E");}
+/* Shot meter: fills while SHOOT is held; the notch marks the ideal release. */
+body.tabletop-basketball-active .shoot-btn::before,body.tabletop-basketball-active .shoot-btn::after{content:"";position:absolute;border-radius:50%;pointer-events:none;}
+body.tabletop-basketball-active .shoot-btn::before{inset:-7px;opacity:min(1,calc(var(--charge,0)*20));
+ background:conic-gradient(#ffe27a calc(var(--charge,0)*1turn),#0007 0);-webkit-mask:radial-gradient(circle,#0000 34px,#000 35px);mask:radial-gradient(circle,#0000 34px,#000 35px);}
+body.tabletop-basketball-active .shoot-btn::after{inset:-9px;opacity:min(1,calc(var(--charge,0)*20));
+ background:conic-gradient(from calc(.64*1turn),#5dffa0 .06turn,#0000 0);-webkit-mask:radial-gradient(circle,#0000 34px,#000 35px);mask:radial-gradient(circle,#0000 34px,#000 35px);}
+body.tabletop-basketball-active .shoot-btn .btn-sub{display:none;}
+.bb-shoulder{position:absolute;box-sizing:border-box;height:36px;padding:0 12px;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;
+ color:#eef3fa;font:800 11px/1 system-ui,sans-serif;letter-spacing:.06em;border:1px solid #ffffff38;border-radius:14px 14px 7px 7px;
+ background:linear-gradient(180deg,#56637a,#273143 55%,#171e2b);box-shadow:0 3px 0 #0a0e16,0 7px 12px #0008,inset 0 1px 1px #ffffff55;transition:transform .06s,box-shadow .06s;}
+.bb-shoulder.pressed,.bb-shoulder:active{transform:translateY(3px);box-shadow:0 0 0 #0a0e16,inset 0 2px 5px #0008;}
+.bb-turbo{width:150px;right:calc(var(--pad-r) + 9px);bottom:calc(var(--pad-b) + 180px);border-radius:18px 24px 8px 8px;}
+.bb-turbo .btn-label{position:relative;top:-4px;}
+.bb-turbo::after{content:"";position:absolute;left:14px;right:14px;bottom:6px;height:5px;border-radius:3px;border:1px solid #0008;
+ background:linear-gradient(90deg,#ff9d2e,#ffe27a) left/var(--fill,100%) 100% no-repeat,#0a0f18;}
+.basketball-camera-option{left:max(22px,env(safe-area-inset-left));bottom:calc(max(20px,env(safe-area-inset-bottom)) + 166px);min-width:74px;}
+.bb-sub{left:calc(max(22px,env(safe-area-inset-left)) + 82px);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 166px);}
+.basketball-camera-option[aria-pressed=true]{border-color:#fee0a1;color:#ffe2a4;}
+body.tabletop-basketball-active .stick-zone{border:1px solid #ffffff30;
+ background:radial-gradient(circle,#05080f 0 34%,#1a2333 52%,#0d1420 70%);box-shadow:inset 0 5px 14px #000c,inset 0 -1px 1px #ffffff40,0 5px 14px #0008;}
+body.tabletop-basketball-active .stick-knob{width:66px;height:66px;
+ background:radial-gradient(circle,#3b475b 0 44%,#1a2230 47% 52%,#4d5a70 58%,#232d3d 72%);box-shadow:0 7px 15px #000c,inset 0 2px 2px #ffffff4d;}
+body.tabletop-basketball-active .stick-dir,body.tabletop-basketball-active .left-controls .control-caption{display:none;}
+@media(max-height:430px){.basketball-extra-controls .bb-turbo{right:calc(var(--pad-r) + 172px);bottom:calc(var(--pad-b) + 6px);width:112px;}
+ .basketball-camera-option{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 140px);}.bb-sub{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 140px);}}

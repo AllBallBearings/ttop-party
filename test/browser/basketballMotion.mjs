@@ -17,7 +17,7 @@ try{
   await page.selectOption('[data-basketball-option="bigHeads"]','false');
   await page.click('#startGameBtn');
   await page.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden',{state:'attached'});
-  await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n*9;},size*2,{timeout:30000});
+  await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n;},size*2,{timeout:30000});
   if(!blocked)await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.userData.recordedMotion?.poseCount>5)count++});return count===n},size*2,{timeout:30000});
   if(blocked){await page.waitForTimeout(800);assert.equal(await page.evaluate(()=>{let n=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.userData.recordedMotion)n++});return n}),0);}
   else {
@@ -34,7 +34,7 @@ try{
      await page.screenshot({path:dir+'/motion-2v2.png'});
      // Copy the actual drawing buffer directly after each render. Headless
      // Chromium may not emit CDP screencast frames; this captures real output.
-     await page.evaluate(()=>{const t=window.__tabletop.arTracker,r=t.renderer,original=r.render.bind(r),c=document.createElement('canvas');c.width=880;c.height=640;const ctx=c.getContext('2d');window.__recordedFrames=[];let last=0;r.render=(...args)=>{const v=original(...args),now=performance.now();if(now-last>=70&&window.__recordedFrames.length<150){last=now;ctx.drawImage(r.domElement,0,0,c.width,c.height);window.__recordedFrames.push({timestamp:now/1000,data:c.toDataURL('image/jpeg',.78)});}return v;};});
+     await page.evaluate(()=>{const t=window.__tabletop.arTracker,r=t.renderer,original=r.render.bind(r),c=document.createElement('canvas');c.width=880;c.height=640;const ctx=c.getContext('2d');window.__recordedFrames=[];let last=0,depth=0;r.render=(...args)=>{depth++;const v=original(...args),now=performance.now();if(--depth)return v; /* reflection pass inside a frame */ if(now-last>=70&&window.__recordedFrames.length<150){last=now;ctx.drawImage(r.domElement,0,0,c.width,c.height);window.__recordedFrames.push({timestamp:now/1000,data:c.toDataURL('image/jpeg',.78)});}return v;};});
      const shot=page.locator('#shootBtn'),box=await shot.boundingBox();
      if(box){await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.waitForTimeout(320);await page.mouse.up();}
      await page.waitForTimeout(6000);

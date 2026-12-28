@@ -1,15 +1,17 @@
 import * as THREE from '../../vendor/three/three.module.js';
 
-// A distinct coin-op visual pipeline, not a CSS filter. The virtual scene
-// renders at a deliberately small pixel grid; a nearest-sampled composite
-// applies a limited bright palette. In AR it composites only virtual pixels
+// Smooth-pixel pipeline, not a CSS filter. The scene renders at SS times a
+// small pixel grid, each cell is averaged down (so edges are anti-aliased
+// inside the grid), then cells are joined with a narrow ramp instead of a
+// hard step. The result reads as pixel art without crawling staircases. In AR it composites only virtual pixels
 // onto the full-resolution camera image already drawn by PlinthThree.
+const SS=2;
 export class BasketballRetroPass {
  constructor(renderer){
   this.renderer=renderer;
   this.target=new THREE.WebGLRenderTarget(1,1,{
     format:THREE.RGBAFormat,type:THREE.UnsignedByteType,
-    minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,
+    minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,
     generateMipmaps:false,depthBuffer:true,stencilBuffer:false,
   });
   this.target.texture.colorSpace=THREE.LinearSRGBColorSpace;
@@ -21,18 +23,19 @@ export class BasketballRetroPass {
    vertexShader:`varying vec2 vUv;
     void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}`,
    fragmentShader:`uniform sampler2D source;uniform vec2 grid;varying vec2 vUv;
-    float bayer(vec2 p){vec2 q=mod(p,2.0);return (q.x*2.0+q.y*3.0-mod(q.x*q.y,2.0)*4.0)*.25-.375;}
+    // Linear sampling at a cell centre averages its SS x SS block.
+    vec4 cell(vec2 ij){return texture2D(source,(ij+.5)/grid);}
     void main(){
-     vec2 ij=floor(vUv*grid),uv=(ij+.5)/grid;
-     vec4 texel=texture2D(source,uv);
+     vec2 p=vUv*grid-.5,ij=floor(p),f=smoothstep(.28,.72,p-ij);
+     vec4 texel=mix(mix(cell(ij),cell(ij+vec2(1.,0.)),f.x),mix(cell(ij+vec2(0.,1.)),cell(ij+1.),f.x),f.y);
      if(texel.a<0.015)discard;
      // The intermediate color is linear and premultiplied for translucent
      // fragments. Convert back to display space before palette quantization.
      vec3 c=pow(max(texel.rgb/max(texel.a,.001),vec3(0.)),vec3(1./2.2));
      float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,1.26);
      c=(c-.5)*1.075+.5;
-     vec3 levels=vec3(22.,25.,19.);
-     c=floor(clamp(c+bayer(ij)*.016,0.,1.)*levels+.5)/levels;
+     vec3 levels=vec3(40.,44.,36.);
+     c=floor(clamp(c,0.,1.)*levels+.5)/levels;
      gl_FragColor=vec4(c,texel.a);
     }`,
   });
@@ -42,12 +45,12 @@ export class BasketballRetroPass {
  render(scene,camera,overlay=false){
   const r=this.renderer;
   r.getDrawingBufferSize(this.size);
-  // 2–3 CSS pixels on phones, ~480 pixels wide at a desktop widescreen.
+  // ~1.6 CSS pixels per cell on phones, ~640 cells across a widescreen.
   // All actual camera pixels remain native-resolution in AR.
   const logicalW=this.size.x/r.getPixelRatio(), logicalH=this.size.y/r.getPixelRatio();
-  const scale=Math.max(2.0,logicalW/(logicalW>logicalH?480:220),logicalH/480);
+  const scale=Math.max(1.6,logicalW/(logicalW>logicalH?640:300),logicalH/640);
   const width=Math.max(1,Math.round(logicalW/scale)),height=Math.max(1,Math.round(logicalH/scale));
-  if(this.target.width!==width||this.target.height!==height)this.target.setSize(width,height);
+  if(this.target.width!==width*SS||this.target.height!==height*SS)this.target.setSize(width*SS,height*SS);
   this.material.uniforms.grid.value.set(width,height);
   const oldTarget=r.getRenderTarget(),alpha=r.getClearAlpha(),oldAuto=r.autoClear;
   r.getClearColor(this.clear);r.getViewport(this.viewport);

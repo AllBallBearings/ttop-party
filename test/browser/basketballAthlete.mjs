@@ -22,7 +22,7 @@ try {
    await page.selectOption('[data-basketball-option="bigHeads"]','false');
    await page.click('#startGameBtn');
    await page.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden',{state:'attached'});
-   const want=!blocked?teamSize*2*9:0;
+   const want=!blocked?teamSize*2:0;
    if(want)await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n;},want,{timeout:30000});
    else await page.waitForTimeout(1000);
    const rendered=await page.evaluate(()=>{let count=0;const t=window.__tabletop.arTracker;t.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return {count,calls:t.renderer.info.render.calls,triangles:t.renderer.info.render.triangles};});

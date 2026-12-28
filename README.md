@@ -31,19 +31,39 @@ A separate full-court tabletop game, letting you mix **2-on-2 or 5-on-5**, **Arc
 3. Start the match. Use the camera-relative stick to move; on offense hold/release **SHOOT** for shot timing, **JUKE** to change direction, **PASS**, **TURBO** and **SWITCH**. Near the rim shots can become dunks; turbo passes into the lane can become alley-oops. On defense use **BLOCK**, **STEAL**, turbo and switch. 5-on-5 supports substitutions at dead ball. Keyboard: WASD/arrows, Space for juke/block, F for shoot/steal, E pass, Shift turbo, Q switch, R substitute.
 
 The production redesign deliberately separates the styles. **Arcade** now
-has a separate 3D coin-op court and saturated arena artwork, a low-resolution
-nearest-sampled virtual framebuffer and palette, pixel-font individual turbo
+has a separate 3D coin-op court and saturated arena artwork, a smooth-pixel
+virtual framebuffer (supersampled cells, soft cell joins) and palette, pixel-font individual turbo
 meters, fire trails, strong impact flashes and conditional glass bursts.
 The AR camera background remains full resolution. **Realistic** uses PBR
 surface shading, a consistent home-court identity and courtside equipment,
 normal broadcast HUD, and restrained rim/net movement. Both use genuine
 recorded basketball motion retargeted to the clothed 53-bone CC0-derived
-anatomical athlete; real animation is smooth, arcade timing is sampled and
-dunks exaggerated. Three sculpted facial morphs add player variation. The
+anatomical athlete. All 24 fictional players have their own height, build, face,
+hair, facial hair, tattoos and gear, defined in
+`public/js/shared/basketballLooks.js`; none is based on a real athlete.
+Realistic players are true to the court's scale, Arcade players are oversized.
+Dunks solve jump height from each player's reach. Weak devices start with
+smaller textures, and `basketballQuality.js` steps detail down if frames run
+slow. Dribbles change hands on jukes, spins and under pressure
+(`basketballHandle.js`); layups, fadeaways, follow-through, momentum and
+celebrations layer over the recorded clips (`basketballMoves.js`); faces react
+through `basketballExpression.js`. Brows, facial hair, lips and creases are drawn
+hair by hair in `faceSheet()`, eyelids are real geometry, and the eyes track play. The crowd (`basketballCrowd.js`) is animated
+on the GPU, follows the ball and responds to each team's plays; camera flashes
+are skipped when the device asks for reduced motion. Moves, celebrations and
+crowd moods can be viewed with `?act=juke`, `?cel=flex,clap` and
+`/test/browser/crowdStudio.html?home=1`. Preview every player at `/test/browser/athleteStudio.html` when serving the
+repository root (`?team=waves&view=face&mode=arcade`). The
 engine implements timed gather/release, dribble and foot/hand contact
 approximation independently of presentation. Audio uses real CC0 court
 recordings, separate crowd beds and mixes, original PA speech and event
 transients (no music or gameplay audio from third-party titles).
+Court geometry lives in `public/js/shared/basketballCourtSpec.js` (94 × 50 ft
+layout at one scale) and is read by the engine, both floors and the goals.
+Logos face the main TV sideline. `basketballFloor.js` paints the hardwood and
+adds a planar reflection that switches itself off on slow devices. Touch
+controls use a gamepad layout: stick left, a four-button diamond right, turbo
+on the right shoulder.
 The **TV CAM** / **TABLE** button toggles a ball-tracking camera in camera-free
 3D View only; AR still tracks the physical tabletop.
 

@@ -1,3 +1,4 @@
+import {lookFor} from './basketballLooks.js';
 // Fictional, original league. Ratings normalized 0..1.
 const players = (names, archetypes, offset=0) => names.map((name,i)=>({id:'p'+i,name,number:[7,18,31,42,56,64][i],role:['G','G','F','F','C','F'][i],skin:['#9e613c','#e0ac83','#70442c','#be835d','#d9aa79','#7f4b37'][(i+offset)%6],hair:['afro','fade','buzz','braids','bald','fade'][(i+offset)%6],...archetypes[i]}));
 const all = [
@@ -14,6 +15,7 @@ export const TEAMS=[
  {id:'spectres',city:'Seattle',name:'Spectres',color:'#188860',accent:'#f3b634',players:players(['Perry Flash','Darius Bounce','Marcus Echo','Wes Steel','Bo Zenith','Kai Tempo'],[all[0],all[1],all[2],all[3],all[4],all[5]],3)},
  {id:'waves',city:'Los Angeles',name:'Waves',color:'#663bc3',accent:'#f4d145',players:players(['Eddie Showtime','Cal Rhythm','Vince Groove','Roy Harbor','Oscar Summit','Sam Moon'],[all[1],all[0],all[2],all[3],all[4],all[5]],4)}
 ];
+for(const team of TEAMS)team.players.forEach((p,i)=>{p.look=lookFor(team.id,i);p.hair=p.look.hair;});
 export const getTeam=id=>TEAMS.find(t=>t.id===id)||TEAMS[0];
 export function normalizeBasketballOptions(o={}){
  const teamA=TEAMS.some(t=>t.id===o.teamA)?o.teamA:TEAMS[0].id;

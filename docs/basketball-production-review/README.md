@@ -35,5 +35,29 @@ dunk above is a same-state comparison.
 - [Arcade tabletop](arcade-phone-tabletop.jpg) (big heads enabled on this test)
 
 The tabletop scene remains fully 3D. For Arcade only, the virtual scene uses
-a 195×422 grid at this viewport and composites with nearest-pixel sampling.
+a 244×528 grid at this viewport, supersampled 2× and joined with a narrow
+ramp so edges are pixelated without hard staircases.
 The actual camera background is kept full-resolution in AR mode.
+
+## Athlete pass
+
+- [Line-up](athletes.jpg): Toros and Quasars in Realistic, Spectres in Arcade,
+  rendered in the athlete studio page.
+- [Realistic 5-on-5](realistic-5v5.jpg), live TV view with players true to scale.
+- Dunk sequences: [Realistic](realistic-dunk-sequence.jpg),
+  [Arcade](arcade-dunk-sequence.jpg).
+
+Captured in desktop Chromium with a software renderer, not on a phone.
+
+## Movement, faces and crowd pass
+
+- [Crossover, layup and jump shot](moves.jpg), each strip one move over time.
+- [Expressions](expressions.jpg) and [crowd](crowd.jpg): calm, then after a home dunk.
+- [After a dunk in the live game](after-dunk.jpg), Realistic and Arcade.
+
+## Face and jersey pass
+
+Eyes, brows, lids, lips and expressions were rebuilt around measured adult face
+proportions, and jerseys recut as tank tops with real straps and armholes. The
+line-up, expressions, moves, 5-on-5, dunk and phone images above were recaptured;
+`after-dunk.jpg` and `crowd.jpg` still show the previous faces and jerseys.
