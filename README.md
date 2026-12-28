@@ -47,7 +47,8 @@ smaller textures, and `basketballQuality.js` steps detail down if frames run
 slow. Dribbles change hands on jukes, spins and under pressure
 (`basketballHandle.js`); layups, fadeaways, follow-through, momentum and
 celebrations layer over the recorded clips (`basketballMoves.js`); faces react
-through `basketballExpression.js`. The crowd (`basketballCrowd.js`) is animated
+through `basketballExpression.js`. Brows, facial hair, lips and creases are drawn
+hair by hair in `faceSheet()`, eyelids are real geometry, and the eyes track play. The crowd (`basketballCrowd.js`) is animated
 on the GPU, follows the ball and responds to each team's plays; camera flashes
 are skipped when the device asks for reduced motion. Moves, celebrations and
 crowd moods can be viewed with `?act=juke`, `?cel=flex,clap` and

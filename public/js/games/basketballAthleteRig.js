@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import {prepareRecordedMotion,animateRecorded} from './basketballMotion.js';
-import {HEAD,headMask,inkSheet,prepareLimbs,sculpt,hairGeometry} from './basketballAthleteLook.js';
+import {HEAD,FACE,headMask,faceSheet,inkSheet,prepareLimbs,sculpt,hairGeometry} from './basketballAthleteLook.js';
 import {FT} from '../shared/basketballCourtSpec.js';
 import {lookFor} from '../shared/basketballLooks.js';
 
@@ -71,12 +71,13 @@ function uniformAtlas(character,team,away,real){
 }
 const surfaceFns=`
  varying vec3 vRest;varying vec4 vLimb;varying vec4 vTint;
- uniform sampler2D athleteAtlas,headMap,inkMap;uniform vec3 athleteTrim,athleteBody,athleteSkin,hairColor,lipColor,inkColor;
+ uniform sampler2D athleteAtlas,headMap,inkMap,faceMap;uniform vec3 irisColor;uniform vec2 gaze;uniform vec3 athleteTrim,athleteBody,athleteSkin,hairColor,lipColor,inkColor;
  uniform float inkAmount,muscle;uniform vec4 gearArm,gearLeg,face;
  float athleteHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
  float athleteNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(mix(athleteHash(i),athleteHash(i+vec3(1,0,0)),f.x),mix(athleteHash(i+vec3(0,1,0)),athleteHash(i+vec3(1,1,0)),f.x),f.y),
    mix(mix(athleteHash(i+vec3(0,0,1)),athleteHash(i+vec3(1,0,1)),f.x),mix(athleteHash(i+vec3(0,1,1)),athleteHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+ float ovalEdge(vec2 q,vec2 r){float f=length(q/r);return f*(f-1.)/max(length(q/(r*r)),1e-4);}
  float athleteLine(float v,float p,float w){return 1.0-smoothstep(w,w*2.0,abs(fract(v/p)-.5));}
 `;
 // Five diffuse bands produce readable comic relief without replacing the
@@ -90,8 +91,25 @@ export const playerHeight=look=>look.h/12*FT; // board units, same scale as the 
 
 // Merge the source primitives into one skinned mesh: one draw call per player
 // (plus one shadow draw) instead of nine, with eyes and teeth as vertex tints.
+// The scanned shorts have a crumpled fly that reads as a tear on a jersey kit:
+// lay that patch flat before anything is measured from it.
+function flattenFly(base,joints){
+ const S=THREE.MathUtils.smoothstep,P=base.position,N=base.normal;
+ for(let i=0;i<P.length;i+=3){
+  const x=P[i],y=P[i+1];if(P[i+2]<.08||Math.abs(x)>.07||y<.78||y>.99)continue;
+  const w=(1-S(Math.abs(x),.045,.070))*S(y,.78,.82)*(1-S(y,.968,.99));if(!w)continue;
+  const z=.1435+.0035*Math.sin((y-.80)/.17*Math.PI)-x*x*.9,n=new THREE.Vector3(x*2.2,S(y,.93,.98)*.3,1).normalize();
+  if(w>.15&&y>.862){ // both sides of the old fold must follow the hips alike, or it reopens in a stride
+   const ax=Math.abs(x),thigh=Math.min(.8,Math.max(.02,.15+(.96-y)*6.3))*(.5+.5*Math.min(1,ax/.065)),spine=Math.min(.52,Math.max(0,(y-.87)*5.5)),l=S(x,-.028,.028),k=i/3*4;
+   base.skinIndex.set(joints,k);base.skinWeight.set([1-thigh-spine,spine,thigh*l,thigh*(1-l)],k);
+  }
+  P[i+2]+=(z-P[i+2])*w;n.lerp(new THREE.Vector3(N[i],N[i+1],N[i+2]),1-w).normalize().toArray(N,i);
+ }
+}
 function buildBase(){
- const {doc,skin,primitives}=template,fixed={HAIR:['#120d0b',.3],EYEWHITE:['#ddd5cb',.2],EYEIRIS:['#33211a',.2],TEETH:['#d9d1c2',.3]};
+ const {doc,skin}=template,fixed={HAIR:['#120d0b',.3],EYEWHITE:['#ddd5cb',.2],EYEIRIS:['#33211a',.2],TEETH:['#d9d1c2',.3]};
+ // The scan's lash strips ring the whole eye like make-up; lids carry a painted lash line instead.
+ const primitives=template.primitives.filter(p=>p.mat.name!=='HAIR');
  const total=primitives.reduce((n,p)=>n+p.geometry.attributes.position.count,0),f=n=>new Float32Array(total*n);
  const base={position:f(3),normal:f(3),skinIndex:new Uint16Array(total*4),skinWeight:f(4),tint:f(4),armWeight:f(1),morphs:[f(3),f(3),f(3)]},index=[];
  const armJoint=new Set(skin.joints.map((n,k)=>/^(upperarm|lowerarm|hand|index|middle|pinky|ring|thumb)_/.test(doc.nodes[n].name)?k:-1));
@@ -107,7 +125,7 @@ function buildBase(){
   (g.morphAttributes.position||[]).forEach((m,k)=>{if(base.morphs[k])base.morphs[k].set(m.array,at*3);});
   for(const v of g.index.array)index.push(v+at);at+=n;
  }
- base.index=new Uint32Array(index);
+ base.index=new Uint32Array(index);flattenFly(base,['pelvis','spine_01','thigh_l','thigh_r'].map(k=>skin.joints.findIndex(n=>doc.nodes[n].name===k)));
  // Rest-pose joint centres.
  const {root,byName}=skeletonFrom(template);root.updateMatrixWorld(true);
  const at3=name=>byName[name].getWorldPosition(new THREE.Vector3());
@@ -142,26 +160,36 @@ function skeletonFrom({doc,skin}){
 // sculpted face shares it. Lips part, corners pull, cheeks lift, brows move.
 const faceMotion=`
  if(rest.y>1.47&&rest.y<1.70&&rest.z>.03){
-  float fx=abs(rest.x),sx=sign(rest.x),front=smoothstep(.08,.125,rest.z);
-  vec2 dc=vec2(fx-.027,rest.y-1.549);float corner=exp(-dot(dc,dc)/.00022)*front;
-  vec2 dk=vec2(fx-.042,rest.y-1.585);float cheek=exp(-dot(dk,dk)/.00045)*front;
-  float up=max(face.x,0.)*1.55,down=max(-face.x,0.)*1.5;
-  transformed+=corner*vec3(sx*(up*.0065-down*.001),up*.0075-down*.0065,-up*.0025);
-  transformed+=cheek*up*vec3(sx*.0015,.0040,.0032);
-  // Jaw hinges below the ears: everything under the lip line swings down.
+  float fx=abs(rest.x),sx=sign(rest.x),front=smoothstep(.08,.125,rest.z),flesh=step(.9,tint.a);
+  float up=max(face.x,0.),down=max(-face.x,0.);
+  // Lip corners travel out and back toward the ears, only a little upward; the
+  // whole lip follows in a gentle curve, so a smile is an arc and never a V.
+  float ring=exp(-pow((rest.y-1.549)/.015,2.))*front*flesh,along=smoothstep(.002,.030,fx)*(1.-smoothstep(.034,.062,fx));
+  transformed+=ring*along*vec3(sx*(up*.0058-down*.0008),up*.0058-down*.0036,-up*.0030);
+  transformed.y+=ring*step(limb.x,0.)*(1.-smoothstep(.018,.034,fx))*up*.0014;
+  // Cheek raiser: fuller, higher cheeks that push the lower lid up.
+  vec2 dk=vec2(fx-.040,rest.y-1.590);float cheek=exp(-dot(dk,dk)/.00050)*front*flesh;
+  transformed+=cheek*up*vec3(sx*.0012,.0036,.0030);
+  float eyeWin=max(0.,1.-pow((fx-.0305)/.0165,2.))*step(.122,rest.z)*flesh;
+  transformed.y+=eyeWin*up*.0016*smoothstep(1.604,1.613,rest.y)*(1.-smoothstep(1.6175,1.6195,rest.y));
+  // Real eyelids: the upper lid slides down over the eyeball.
+  float lid=smoothstep(1.6195,1.6222,rest.y)*(1.-smoothstep(1.6245,1.6345,rest.y));
+  transformed.y-=eyeWin*lid*face.w*.0100;transformed.z+=eyeWin*lid*face.w*.0011;
   float taper=1.-smoothstep(.013,.029,fx);
   float jaw=step(0.,limb.x)*smoothstep(1.478,1.500,rest.y)*smoothstep(.035,.115,rest.z)*(1.-smoothstep(.035,.075,fx)*.75)*mix(taper,1.,smoothstep(1.546,1.527,rest.y));
   transformed.y-=face.y*jaw*.021;transformed.z-=face.y*jaw*.005;
-  float upper=step(limb.x,0.)*step(1.54,rest.y)*(1.-smoothstep(1.558,1.572,rest.y))*taper*front;
-  transformed.y+=face.y*upper*.0035;
-  float brow=smoothstep(1.632,1.641,rest.y)*(1.-smoothstep(1.652,1.672,rest.y))*front*(1.-smoothstep(.045,.065,fx));
-  float inner=1.-smoothstep(.008,.036,fx);
-  transformed.y+=brow*(max(face.z,0.)*.0105+min(face.z,0.)*(.0020+.0085*inner));
-  transformed.x+=brow*inner*sx*min(face.z,0.)*.0025;
+  float upper=step(limb.x,0.)*step(1.54,rest.y)*(1.-smoothstep(1.558,1.572,rest.y))*taper*front*flesh;
+  transformed.y+=face.y*upper*.0024;
+  // Brows: worry lifts the inner ends, effort lowers and gathers the whole brow.
+  float brow=smoothstep(1.630,1.638,rest.y)*(1.-smoothstep(1.650,1.676,rest.y))*front*flesh*(1.-smoothstep(.050,.068,fx));
+  float inner=1.-smoothstep(.010,.040,fx),lift=max(face.z,0.),knit=max(-face.z,0.);
+  transformed.y+=brow*(lift*mix(.0036,.0010+.0044*inner,down)-knit*(.0024+.0016*inner));
+  transformed.x-=brow*inner*sx*knit*.0016;transformed.z+=brow*inner*knit*.0008;
  }
 `;
 const HAIR_COLORS=['#15100e','#1b1310','#241711','#0f0d0e'];
-function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
+const IRIS=['#2a160d','#1f110b','#3a2113','#24140c','#4a2f18','#2d190f'];
+function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail,sheet){
  const body=away&&real?'#e7e7e2':team.color,trim=away&&real?team.color:team.accent,gear=look.gear,skin=new THREE.Color(character.skin);
  const m=real?new THREE.MeshStandardMaterial({roughness:.6,metalness:0}):new THREE.MeshToonMaterial({gradientMap:arcadeRamp});
  const lum=skin.r*.3+skin.g*.6+skin.b*.1;
@@ -172,7 +200,8 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
   lipColor:{value:skin.clone().multiply(new THREE.Color(.86,.50,.50)).lerp(new THREE.Color(.42,.13,.12),.22)},
   inkColor:{value:new THREE.Color(.035,.045,.055)},inkAmount:{value:lum>.22?.78:.86},
   // Arm covers: sleeve start per side, wristband, then legs: pad L/R, sleeve R.
-  face:{value:new THREE.Vector4()}, // smile(-1..1), open, brow(-1..1), eyelids
+  faceMap:{value:sheet},irisColor:{value:new THREE.Color(IRIS[(character.number*5+look.h)%6])},gaze:{value:new THREE.Vector2()},
+  face:{value:new THREE.Vector4(0,0,0,.1)}, // smile(-1..1), open, brow(-1..1), eyelids
   gearArm:{value:new THREE.Vector4(gear.sleeveL?1:0,gear.sleeveR?1:0,gear.wristL?1:0,gear.wristR?1:0)},
   gearLeg:{value:new THREE.Vector4(gear.kneeL?1:0,gear.kneeR?1:0,gear.legR?1:0,gear.headband?1:0)},
   muscle:{value:real?.35+look.mus*.85:.9+look.mus*.6},
@@ -180,6 +209,7 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
  // One continuous surface evaluated in undeformed anatomical coordinates, so
  // collars, hems, ink and hairlines stay crisp however the body bends.
  const surface=`
+   const float WARMTH=${real?'1.':'.6'};
    vec3 rp=vRest;float ax=abs(rp.x);
    float leftSide=step(0.0,rp.x),arm=step(.5,vLimb.w),leg=step(.5,-vLimb.w);
    float lt=vLimb.x,around=atan(vLimb.z,vLimb.y);
@@ -204,7 +234,7 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
     muscleShade=calfSplit*.42+calfEdge*.38+shin*.26+patella*.34;
    }else if(rp.y>1.36&&rp.y<1.49){
     float clav=(1.-smoothstep(.0,.010,abs(rp.y-1.424-.09*ax)))*smoothstep(.02,.04,ax)*(1.-smoothstep(.13,.17,ax))*step(.02,rp.z);
-    float neckCord=exp(-pow((ax-.030-(rp.y-1.43)*.38)/.007,2.))*smoothstep(1.425,1.44,rp.y)*step(.03,rp.z);
+    float neckCord=exp(-pow((ax-.030-(rp.y-1.43)*.38)/.007,2.))*smoothstep(1.425,1.44,rp.y)*step(.03,rp.z)*(1.-smoothstep(1.462,1.488,rp.y));
     muscleShade=clav*.40+neckCord*.32;
    }
    muscleShade*=muscle;relief-=muscleShade*.0016;
@@ -219,11 +249,22 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
     vec4 head=textureGrad(headMap,huv,gx,gy);
     float strands=.62+.38*sin(rp.x*2900.+rp.y*900.+athleteNoise(rp*300.)*7.)*sin(rp.z*2500.-rp.y*1300.);
     skin*=1.-head.b*vec3(.46,.56,.58);
-    skin=mix(skin,lipColor,head.g*.80);
+    float frontFace=step(.06,rp.z)*(1.-smoothstep(.054,.068,ax))*step(1.4905,rp.y)*(1.-smoothstep(1.700,1.708,rp.y));
+    vec4 sheet=texture2D(faceMap,vec2(rp.x/${(FACE.x*2).toFixed(3)}+.5,(rp.y-${FACE.y0.toFixed(3)})/${(FACE.y1-FACE.y0).toFixed(3)}));
+    // Blood shows through thin skin: nose, cheeks, ears and lower lids run warmer.
+    float warm=exp(-dot(vec2(ax-.040,rp.y-1.592),vec2(ax-.040,rp.y-1.592))/.00035)*.7+exp(-dot(vec2(ax,rp.y-1.580),vec2(ax,rp.y-1.580))/.00014)*.8+smoothstep(.074,.082,ax)*.7;
+    skin*=mix(vec3(1.),vec3(1.05,.94,.91),clamp(warm,0.,1.)*WARMTH);
+    float form=(sheet.b-.5019)*2.*frontFace;
+    skin*=form<0.?1.+form*vec3(.62,.74,.78):1.+form*vec3(.55,.48,.44);
+    float smileFold=sheet.a*frontFace*(rp.y<1.632?clamp(max(face.x,face.y*.55),0.,1.):clamp(-face.z,0.,1.));
+    skin*=1.-smileFold*vec3(.34,.42,.44);relief-=smileFold*.0009;relief+=form*.0005;
+    skin=mix(skin,lipColor*(rp.y>1.549?.86:1.),sheet.g*frontFace*.78);
     skin=mix(skin,inkColor+skin*.12,head.a*inkAmount);
-    hairMask=clamp(head.r*(1.12-.30*strands*(1.-head.r)),0.,1.);
-    relief+=hairMask*strands*.0006;
-    skin=mix(skin,hairColor*(.75+.6*strands),hairMask);
+    float strandsHere=clamp(head.r*(1.12-.30*strands*(1.-head.r)),0.,1.);
+    float fine=min(1.,sheet.r*(1.+clamp(fwidth(rp.y)*350.,0.,.9)*step(1.6,rp.y)))*frontFace;hairMask=max(strandsHere,fine);
+    relief+=strandsHere*strands*.0006+fine*.0005;
+    skin=mix(skin,hairColor*(.75+.6*strands),strandsHere);
+    skin=mix(skin,hairColor*(.80+.55*fine),clamp(fine*1.12,0.,.96));
     float band=1.-smoothstep(.0125,.0135,abs(rp.y-1.668-(rp.z-.05)*.10));
     band*=gearLeg.w;skin=mix(skin,athleteTrim*(.92+.08*sin(rp.y*3600.)),band);hairMask=max(hairMask,band);
    }
@@ -243,12 +284,19 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
    if(front<.5)printUV.x=1.5-printUV.x;
    vec3 jersey=textureGrad(athleteAtlas,printUV,vec2(dFdx(rp.x)*1.087,dFdx(rp.y)*1.818),vec2(dFdy(rp.x)*1.087,dFdy(rp.y)*1.818)).rgb;
    jersey=mix(jersey,athleteBody,smoothstep(.135,.15,ax));
-   float neckline=1.370+.075*smoothstep(.025,.127,ax)-.072*smoothstep(.135,.22,ax);
-   float armhole=.185+.025*(1.-smoothstep(1.23,1.43,rp.y));
-   float shirtDistance=min(min(rp.y-.93,neckline-rp.y),armhole-ax);
-   float shirt=smoothstep(-.002,.002,shirtDistance)*(1.-arm*smoothstep(.12,.3,lt));
-   float shirtEdge=1.-smoothstep(.002,.014,shirtDistance);
-   jersey=mix(jersey,athleteTrim,shirtEdge*.89);
+   // A real tank top: scooped neck, straps over the shoulder, deep armholes.
+   float neckEdge=ovalEdge(vec2(ax,max(0.,1.470-rp.y)),vec2(.084,mix(.060,.116,smoothstep(-.02,.03,rp.z))));
+   float armEdge=ovalEdge(vec2(min(0.,ax-.207),rp.y-1.374),vec2(.075,.102));
+   float shirtDistance=min(min(neckEdge,armEdge),.216-ax);
+   float edgeAA=max(fwidth(shirtDistance),.0004);
+   float shirt=smoothstep(-edgeAA*.6,edgeAA*.6,shirtDistance)*step(.93,rp.y)*step(rp.y,1.50)*step(ax,mix(.188,.216,smoothstep(1.28,1.34,rp.y))); // never on the underside of the arm
+   float trimBand=1.-smoothstep(.0105-edgeAA*.6,.0105+edgeAA*.6,shirtDistance);
+   jersey=mix(jersey,athleteTrim,trimBand);
+   // Rolled binding, stitch line, and the soft shadow cloth drops on skin.
+   float bind=clamp(shirtDistance/.0105,0.,1.);
+   jersey*=1.-.20*trimBand*pow(abs(bind*2.-1.),3.);
+   jersey*=1.-.28*(1.-smoothstep(.0004,.0004+max(edgeAA,.0008),abs(shirtDistance-.0113)));
+   if(rp.y>1.0&&rp.y<1.50)skin*=1.-.30*exp(-max(-shirtDistance,0.)/.0045)*step(shirtDistance,0.);
    vec3 shorts=athleteBody;
    float shortMask=smoothstep(.49,.494,rp.y)*(1.-smoothstep(.96,.963,rp.y))*(1.-smoothstep(.29,.32,ax))*(1.-arm);
    float hem=1.-smoothstep(.003,.018,abs(rp.y-.505));
@@ -294,19 +342,42 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
    painted=mix(painted,vec3(.055,.012,.012),inside);
    vec3 tint=vTint.rgb;
    float teeth=step(.25,vTint.a)*(1.-step(.35,vTint.a))*step(rp.y,1.60);
-   tint=mix(tint,vec3(.05,.01,.01),teeth*step(rp.y,mix(1.538,1.5450,smoothstep(.45,.9,face.y))));
+   tint=mix(tint,vec3(.05,.01,.01),teeth*step(rp.y,mix(1.538,1.5462,smoothstep(.25,.65,face.y))));
+   tint*=mix(1.,mix(.10,1.,smoothstep(.10,.34,face.y+max(face.x-.1,0.)*.12)),teeth); // closed lips show no teeth
+   if(teeth>.5){ // off-white, rounded back into the mouth, a hint of gaps, shaded by the lip
+    float gap=abs(fract(ax/.0078)-.5)*2.;
+    tint*=vec3(.80,.77,.70)*(.30+.70*exp(-pow(ax/.0185,2.)))*(1.-.30*smoothstep(.80,1.,gap))*mix(1.,.62,smoothstep(1.5485,1.5545,rp.y));
+   }
    float eye=step(.1,vTint.a)*(1.-step(.25,vTint.a));
-   float lid=1.6292-.0185*face.w-1.6*(ax-.031)*(ax-.031)*(1.-face.w);
-   tint=mix(tint,athleteSkin*.80,eye*smoothstep(lid-.0006,lid+.0006,rp.y));
-   tint=mix(tint,vec3(.02),eye*(1.-smoothstep(.0008,.0022,abs(rp.y-lid)))*.85);
+   if(eye>.5){
+    // Iris 11.7 mm across, its top tucked under the lid; sclera is never white.
+    vec2 q=vec2(rp.x-sign(rp.x)*.0298,rp.y-1.6208)-gaze;float d=length(q),aa=max(fwidth(d),.0002);
+    float win=1.-pow((ax-.0305)/.0165,2.),ang=atan(q.y,q.x);
+    float upperLid=1.6205+.0056*win-face.w*.0100*max(win,0.),lowerLid=1.6190-.0036*win+max(face.x,0.)*.0016*max(win,0.);
+    vec3 sclera=mix(vec3(.60,.545,.50),vec3(.46,.29,.24),smoothstep(.0085,.0165,abs(rp.x-sign(rp.x)*.0305)));
+    float fibre=.72+.28*sin(ang*23.+sin(ang*7.)*2.);
+    vec3 iris=irisColor*(1.1+1.5*smoothstep(.0020,.0046,d)*fibre);
+    iris*=1.-.75*smoothstep(.0046,.0058,d);iris=mix(vec3(.004),iris,smoothstep(.0021-aa,.0021+aa,d));
+    tint=mix(iris,sclera,smoothstep(.0056-aa,.0062+aa,d));
+    tint*=mix(.26,1.,smoothstep(-.0004,.0046,upperLid-rp.y))*mix(.55,1.,smoothstep(-.0004,.0016,rp.y-lowerLid));
+    tint+=vec3(.62)*min(1.,.0000006/(aa*aa))*(1.-smoothstep(.0005,.0010+aa,length(q-vec2(-.0017,.0021)))); // fades with size, or it bleaches distant eyes
+   }else if(isBody>.5&&rp.z>.13){
+    // Lash line and wet rim along the lid edges, fine enough to vanish at distance.
+    float win=1.-pow((ax-.0312)/.0168,2.);
+    float far=fwidth(rp.y);
+    float lash=(1.-smoothstep(.0004,.0014+far,abs(rp.y-(1.6204+.0032*win))))*smoothstep(-.10,.25,win);
+    painted*=1.-mix(.62,.80,clamp(far*400.,0.,1.))*lash;
+    float rim=(1.-smoothstep(.0003,.0011,abs(rp.y-(1.6190-.0025*win))))*smoothstep(.05,.4,win);
+    painted=mix(painted,painted*vec3(.92,.66,.60),rim*.6);
+   }
    diffuseColor.rgb=mix(tint,painted,isBody);
    float clothMask=max(max(max(shirt,shortMask),sockMask),cover)*isBody;
    float bare=isBody*(1.-clothMask)*(1.-shoeMask)*(1.-hairMask);
    float pixelFootprint=length(fwidth(rp))*500.;
-   float detailFade=1.-smoothstep(.8,3.0,pixelFootprint);
+   float detailFade=1.-smoothstep(.35,1.1,pixelFootprint);
    float thread=sin(rp.x*1250.+rp.z*340.)*sin(rp.y*1120.);
-   float skinMicro=sin(rp.x*1620.+rp.y*730.)*cos(rp.z*1310.-rp.y*960.);
-   float surfaceHeight=(mix(skinMicro*.000022,thread*.00012,clothMask)*detailFade+max(shirt,shortMask)*fold*.0030+relief*(1.-clothMask)+pad*(1.-shortMask)*.0012*sin(lt*70.))*isBody;
+   float skinMicro=athleteNoise(rp*1500.)*1.4-.7;
+   float surfaceHeight=(mix(skinMicro*.000022,thread*.00012,clothMask)*detailFade+max(shirt*smoothstep(.012,.045,shirtDistance),shortMask)*fold*.0030+relief*(1.-clothMask)*(rp.y<1.0||rp.y>1.49?1.:smoothstep(.001,.014,-shirtDistance))+pad*(1.-shortMask)*.0012*sin(lt*70.))*isBody;
  `;
  m.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
@@ -314,7 +385,7 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
   shader.fragmentShader=surfaceFns+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+surface);
   if(real){
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=mix(.86,.50+.10*micro,bare);roughnessFactor=mix(roughnessFactor,.55,shoeMask*isBody);roughnessFactor=mix(roughnessFactor,.52,cover);roughnessFactor=mix(.12,roughnessFactor,isBody);`)
+    roughnessFactor=mix(.86,.50+.10*micro,bare);roughnessFactor=mix(roughnessFactor,.55,shoeMask*isBody);roughnessFactor=mix(roughnessFactor,.52,cover);roughnessFactor=mix(roughnessFactor,.40,bare*exp(-dot(vec2(ax*.6,rp.y-1.60),vec2(ax*.6,rp.y-1.60))/.0016)*.5);roughnessFactor=mix(mix(.16,.62,teeth),roughnessFactor,isBody);`)
    .replace('#include <opaque_fragment>',`
     // Light scattering through skin: soft warm rim that lifts edges off the floor.
     float grazing=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
@@ -329,8 +400,8 @@ function athleteMaterial(character,team,real,away,atlas,mask,ink,look,detail){
    `);
   }
  };
- m.userData.face=uniforms.face.value;
- m.customProgramCacheKey=()=>'athlete-v6-'+(real?'pbr':'toon')+(detail?'-hi':'');
+ m.userData.face=uniforms.face.value;m.userData.gaze=uniforms.gaze.value;
+ m.customProgramCacheKey=()=>'athlete-v7-'+(real?'pbr':'toon')+(detail?'-hi':'');
  return m;
 }
 let blankInk;
@@ -354,8 +425,8 @@ export function createAthleteRig(root,character,team,bigHeads,real=true,away=fal
  g.setAttribute('position',new THREE.BufferAttribute(shape.position,3));g.setAttribute('normal',new THREE.BufferAttribute(shape.normal,3));
  g.setAttribute('rest',base.shared.rest||=new THREE.BufferAttribute(base.position,3));
  for(const k of ['skinIndex','skinWeight','tint','limb'])g.setAttribute(k,base.shared[k]);g.setIndex(base.shared.index);
- const atlas=uniformAtlas(character,team,away,real),mask=headMask(look,seed,hi?512:256),ink=inkSheet(look.ink,seed,hi?512:256);
- const material=athleteMaterial(character,team,real,away,atlas,mask,ink||emptyInk(),look,hi);
+ const atlas=uniformAtlas(character,team,away,real),mask=headMask(look,seed,hi?512:256),ink=inkSheet(look.ink,seed,hi?512:256),sheet=faceSheet(look,seed,hi?512:256);
+ const material=athleteMaterial(character,team,real,away,atlas,mask,ink||emptyInk(),look,hi,sheet);
  const mesh=new THREE.SkinnedMesh(g,material);mesh.name='athlete';mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
  nodes[template.doc.nodes.findIndex(n=>n.mesh!==undefined)].add(mesh);mesh.bind(skeleton,new THREE.Matrix4());
  root.updateMatrixWorld(true);hairMesh(model,byName.head,look,character,real,seed);
@@ -371,7 +442,7 @@ export function createAthleteRig(root,character,team,bigHeads,real=true,away=fal
  // Realistic players are true to the court's scale. Arcade stays larger than life.
  const height=playerHeight(look),scale=real?height/(CROWN+lift):1.02+(look.h-74)*.011;
  model.scale.set(scale*(real?1:1.10),scale,scale*(real?1:1.08));
- return {model,bones:byName,rest,skeleton,ownedMaterials:[material],textures:[atlas,mask,...(ink?[ink]:[])],geometry:g,look,face:material.userData.face,scale,height:real?height:scale*(CROWN+lift),real,courtRoot:root.parent?.parent,action:null,phase:0,lastClock:0};
+ return {model,bones:byName,rest,skeleton,ownedMaterials:[material],textures:[atlas,mask,sheet,...(ink?[ink]:[])],geometry:g,look,face:material.userData.face,gaze:material.userData.gaze,scale,height:real?height:scale*(CROWN+lift),real,courtRoot:root.parent?.parent,action:null,phase:0,lastClock:0};
 }
 function aim(v,boneName,x,y,z){
  const b=v.bones[boneName];if(!b)return;

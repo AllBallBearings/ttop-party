@@ -105,6 +105,8 @@ export function lookAt(v,s,p,ball,dt,owns){
  v.bones.head.getWorldQuaternion(H);v.model.getWorldQuaternion(Q).invert();H.premultiply(Q);S.copy(FACE).applyQuaternion(H);
  const haveYaw=Math.atan2(S.x,S.z),havePitch=-Math.atan2(S.y,Math.hypot(S.x,S.z));
  const dy=clamp(g.yaw-haveYaw,-.95,.95),dp=clamp(g.pitch+(s.headDown||0)-havePitch,-.6,.6);
+ // What the neck has not turned yet, the eyes cover: about 0.2 mm per degree.
+ v.eyes=[clamp((yaw-g.yaw)*.012,-.0026,.0026),clamp(-(pitch-g.pitch)*.010,-.0014,.0012)];
  Q.setFromEuler(E.set(dp*.4,dy*.4,0,'YXZ'));turnInModel(v,'neck_01',Q,.9);Q.setFromEuler(E.set(dp*.6,dy*.6,0,'YXZ'));turnInModel(v,'head',Q,.9);
 }
 const FACE=new THREE.Vector3(0,0,1),FINGERS=['index','middle','ring','pinky'];

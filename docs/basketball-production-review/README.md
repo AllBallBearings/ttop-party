@@ -54,3 +54,10 @@ Captured in desktop Chromium with a software renderer, not on a phone.
 - [Crossover, layup and jump shot](moves.jpg), each strip one move over time.
 - [Expressions](expressions.jpg) and [crowd](crowd.jpg): calm, then after a home dunk.
 - [After a dunk in the live game](after-dunk.jpg), Realistic and Arcade.
+
+## Face and jersey pass
+
+Eyes, brows, lids, lips and expressions were rebuilt around measured adult face
+proportions, and jerseys recut as tank tops with real straps and armholes. The
+line-up, expressions, moves, 5-on-5, dunk and phone images above were recaptured;
+`after-dunk.jpg` and `crowd.jpg` still show the previous faces and jerseys.
