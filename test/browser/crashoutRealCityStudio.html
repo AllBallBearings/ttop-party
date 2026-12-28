@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;overflow:hidden;background:#1a2932}canvas{display:block;width:100%;height:100%}</style></head><body><script type="module">
+import * as T from '/public/vendor/three/three.module.js';
+import {makeRealBoard,damageRealCity,disposeRealCity,makeRealBackdrop,makeRealSky,disposeRealBackdrop} from '/public/js/games/crashoutRealCity.js';
+import {courses,elevation} from '/public/js/shared/crashoutCourses.js';
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+const scene=new T.Scene();scene.background=new T.Color(0xb8cbd0);scene.fog=new T.FogExp2(0xb5c3ce,.004);
+const hemi=new T.HemisphereLight(0xdce8f3,0x7a7b74,1.15);scene.add(hemi);
+const sun=new T.DirectionalLight(0xffefda,2.5);sun.position.set(-25,60,24);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:110});sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.04;scene.add(sun);
+const camera=new T.PerspectiveCamera(46,innerWidth/innerHeight,.15,400);
+let board,backdrop,sky;
+window.setupCity=(i,mode='overview',damage=false)=>{
+  if(board)disposeRealCity(board);if(backdrop){disposeRealBackdrop(backdrop);scene.remove(sky);sky.geometry.dispose();sky.material.dispose();}
+  board=makeRealBoard(courses[i],i);scene.add(board);
+  backdrop=makeRealBackdrop(i);sky=makeRealSky();scene.add(backdrop,sky);
+  backdrop.visible=mode!=='overview';sky.visible=backdrop.visible;
+  if(mode==='overview'){camera.position.set(41,57,37);camera.lookAt(0,0,0);}
+  if(mode==='street'){camera.position.set(3,3.6,13);camera.lookAt(-8,3,-9);}
+  if(mode==='runway'){const z=courses[i].start;camera.position.set(0,elevation(courses[i],z)+3.4,-z+7.5);camera.lookAt(0,elevation(courses[i],z)+1.1,-z-14);}
+  if(mode==='detail'){camera.position.set(6,10,6);camera.lookAt(14,3,-13);}
+  if(damage){let d=Array(16).fill(0);d[12]=.93;d[13]=.65;d[15]=.38;damageRealCity(board,d);}
+  sky.position.copy(camera.position);
+  renderer.render(scene,camera);
+  return {lots:board.userData.lots.length,meshes:board.children.length};
+};
+window.renderCity=()=>{renderer.render(scene,camera);return {...renderer.info.render};};
+window.setupCity(0);
+window.ready=true;
+</script></body></html>
