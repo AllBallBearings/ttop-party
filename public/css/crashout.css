@@ -172,3 +172,25 @@
   .co-transport .co-rates { flex: 1; margin: 0; }
   .co-transport button { font-size: 11px; }
 }
+
+/* Realistic presentation uses a restrained motorsport HUD; the Classic skin
+   and its existing controls remain byte-for-byte in behavior. */
+body[data-crashout-style="realistic"] .co-top {
+  background:linear-gradient(115deg,#171c20f2,#272d32f2);border-left:3px solid #e4a857;
+  border-radius:6px 6px 0 0;box-shadow:0 3px 12px #17202866;
+}
+body[data-crashout-style="realistic"] .co-top strong { letter-spacing: .07em;font-weight:900;font-size:19px;font-style:normal; }
+body[data-crashout-style="realistic"] .co-top strong span,body[data-crashout-style="realistic"] .co-turn {color:#efb467;}
+body[data-crashout-style="realistic"] .co-picker,body[data-crashout-style="realistic"] .co-live {background:#151a1de9;}
+body[data-crashout-style="realistic"] .co-picker b {font-style:normal;font-weight:750;}
+body[data-crashout-style="realistic"] .co-picker small {color:#bac5c9;}
+body[data-crashout-style="realistic"] :is(.co-goals,.co-info,.co-guide,.co-view) {background:#22292de6;color:#e3e8e9;}
+body[data-crashout-style="realistic"] .co button,body[data-crashout-style="realistic"] .co-results button {background:#3a444a;border-radius:5px;}
+body[data-crashout-style="realistic"] .co-score {color:#ffc778;font-weight:800;}
+body[data-crashout-style="realistic"] .co-track {border-color:#192126;background:#323b3f;}
+body[data-crashout-style="realistic"] .co-track i {background:#eab566;}
+body[data-crashout-style="realistic"] .co-ready .co-track {background:linear-gradient(90deg,#8d3b25,#cba45c 80%,#55966b 80% 95%,#ae3a37 95%);}
+body[data-crashout-style="realistic"] .co-ready .co-track i {background:transparent;}
+body[data-crashout-style="realistic"].crashout-active .action-btn {background:#21282be6;border:1px solid #b0b9b8b0;box-shadow:0 3px 7px #0005;}
+body[data-crashout-style="realistic"].crashout-active .action-btn.armed {background:linear-gradient(#b96d32,#72391c);border-color:#ffc078;}
+body[data-crashout-style="realistic"] .co-replay .co-bottom {background:#1a2024ee;border-color:#616a70;}

@@ -1,3 +1,4 @@
+import { normalizeCrashoutPresentation } from './crashoutPresentation.js';
 import { REPLAY_SPEEDS } from './crashoutScene.js';
 import { cars, courses } from './crashoutCourses.js';
 import { CrashRun } from './crashoutPhysics.js';
@@ -8,7 +9,8 @@ const entry = ({ id, name, isBot }) => ({ id, name, isBot: !!isBot, score: null 
 const neutral = () => ({ shoot: false, jump: false, stickX: 0, moveX: 0, moveZ: 0 });
 
 export class CrashoutEngine {
-  constructor(roster, callbacks = {}, course = 0) {
+  constructor(roster, callbacks = {}, course = 0, { presentation } = {}) {
+    this.presentation = normalizeCrashoutPresentation(presentation);
     this.players = roster.map(entry);
     this.host = roster.find(p => p.isHost)?.id ?? roster[0].id;
     this.callbacks = callbacks;
@@ -17,7 +19,7 @@ export class CrashoutEngine {
     this.startTurn();
   }
 
-  getStaticConfig() { return { host: this.host }; }
+  getStaticConfig() { return { host: this.host, presentation: this.presentation }; }
 
   startTurn() {
     const next = this.players.find(p => p.score === null);

@@ -126,3 +126,12 @@
 .basketball-volume { margin-top:14px;padding-top:13px;border-top:1px solid var(--lobby-line); }
 .basketball-volume label { display:flex;justify-content:space-between;gap:12px; }
 .basketball-volume input { width:100%; }
+
+.crashout-settings { margin-top:16px; padding-top:14px; border-top:1px solid #34433c; }
+.crashout-style-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:8px 0 12px; }
+.crashout-style-choice { display:grid; grid-template-columns:20px minmax(0,1fr); align-items:start; gap:9px; padding:13px 11px; border:1px solid #40534a; border-radius:11px; background:#111d20; cursor:pointer; }
+.crashout-style-choice:has(input:checked) { border-color:#7aeab2; background:#203b35; box-shadow:0 0 0 1px #7aeab2 inset; }
+.crashout-style-choice input { accent-color:#7aeab2; margin:1px 0 0; width:16px; height:16px; }
+.crashout-style-choice strong { display:block; font-size:13px; color:#f0f7f3; }
+.crashout-style-choice small { display:block; font-size:11px; line-height:1.4; color:#a8b8b1; margin-top:4px; }
+.crashout-style-choice:has(input:disabled) { cursor:default; }

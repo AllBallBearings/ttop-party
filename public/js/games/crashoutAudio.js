@@ -1,15 +1,27 @@
 import { crashoutSamples, prepareSamples } from './crashoutSamples.js';
+import { loadRealCrashoutBank } from './crashoutRealSamples.js';
 
 const unit = x => Math.min(1, Math.max(0, x));
 
 // Snapshots can overlap, skip frames or contain the tail of an old explosion.
 // Keep a high-water mark even after the physics event list has emptied.
 export class CrashoutAudio {
-  constructor(sound) {
+  constructor(sound, { style = 'voxel' } = {}) {
     this.sound = sound;
     prepareSamples();
     this.voices = new Set();
     this.lastFrame = this.lastEvent = -1;
+    this.style = style === 'realistic' ? style : 'voxel';
+  }
+
+  setStyle(style) {
+    style = style === 'realistic' ? style : 'voxel';
+    if (style === this.style) return;
+    if (this.ctx) this.stop(this.voices);
+    this.city = this.fire = this.bank = this.recordedBank = null;
+    this.fireUntil = 0;
+    this.realPromise = null;
+    this.style = style;
   }
 
   connect(ctx) {
@@ -75,6 +87,7 @@ export class CrashoutAudio {
       v.source.stop(now + .04);
       this.voices.delete(v);
     }
+    if (voices === this.voices) this.city = this.fire = null;
     this.drive = null;
   }
 
@@ -101,10 +114,11 @@ export class CrashoutAudio {
     motor.rate.setTargetAtTime(pitch * [.91, 1.08, 1.17, .8][s.car], now, .055);
     road.rate.setTargetAtTime(.57 + speed / 180, now, .09);
     skid.rate.setTargetAtTime(.78 + unit(speed / 155) * .38, now, .06);
+    const real = this.style === 'realistic' && this.recordedBank;
     const levels = [
-      (.115 + (s.boosting ? .04 : 0)) * load,
-      .087 * unit(speed / 165) + (s.boosting ? .025 : 0),
-      .068 * unit(speed / 60) * (braking ? 1 : slip),
+      ((real ? .20 : .115) + (s.boosting ? .04 : 0)) * load,
+      (real ? .135 : .087) * unit(speed / 165) + (s.boosting ? .025 : 0),
+      (real ? .16 : .068) * unit(speed / 60) * (braking ? 1 : slip),
     ];
     this.drive.forEach(({ gain }, i) => {
       // If the host pauses or drops, fade without depending on another tick.
@@ -140,11 +154,15 @@ export class CrashoutAudio {
       const pitch = (s.slow ? .76 : 1) * (.94 + Math.random() * .12);
       if (size > 0) {
         this.play(this.bank.blast, .94 * level, pitch * (1.24 - .022 * size), pan, delay);
+        if (this.recordedBank) this.fireUntil = this.ctx.currentTime + 5 + Math.min(8, size*.3);
       } else {
         const pool = size < 0 ? this.bank.stone : this.bank.metal;
         const buffer = pool[Math.floor(Math.random() * pool.length)];
+        if (this.recordedBank && power > .58 && this.voices.size < 20) {
+          this.play(this.bank.scrape, .18 * level, pitch*.72, pan, delay+.07);
+        }
         this.play(buffer, .78 * level, pitch * (1.22 - .31 * power), pan, delay);
-        if (!size && level > .58 && this.ctx.currentTime >= this.nextGlass) {
+        if (!size && level > (this.recordedBank ? .43 : .58) && this.ctx.currentTime >= this.nextGlass) {
           // Let fragments carry past the dry hit and spread across the stereo field.
           const side = pan > 0 ? 1 : -1;
           this.play(this.bank.glass, .24 * level, pitch, .76 * side, delay + .038);
@@ -161,6 +179,7 @@ export class CrashoutAudio {
     if (!same) {
       this.lastFrame = this.lastEvent = -1;
       this.nextGlass = this.nextScrape = 0;
+      this.fireUntil = 0;
     }
     const forward = same && !prev.replay && !s.replay && s.frame > this.lastFrame;
     const fresh = forward ? s.events.filter(e => e[0] > this.lastEvent) : [];
@@ -171,9 +190,28 @@ export class CrashoutAudio {
       if (this.ctx) this.stop(this.voices);
       if (s.replay || muted || ctx?.state !== 'running') return;
     }
+    if (this.style === 'realistic' && !this.realPromise && typeof window !== 'undefined') {
+      const promise = loadRealCrashoutBank(ctx);
+      this.realPromise = promise;
+      promise.then(bank => {
+        if (this.realPromise !== promise || this.style !== 'realistic') return;
+        if (this.ctx) this.stop(this.voices);
+        this.recordedBank = bank;
+        this.bank = { ...crashoutSamples(ctx), ...bank };
+      }).catch(() => {});
+    }
     this.bank ??= crashoutSamples(ctx);
     if (!this.bank) return;
     if (!this.ctx) this.connect(ctx);
+    if (this.recordedBank) {
+      if (!this.city) this.city = this.play(this.bank.city, .11, 1, 0, 0, true);
+      this.city.gain.setTargetAtTime(s.phase === 'driving' ? .095 : .13, ctx.currentTime, .4);
+      if (ctx.currentTime < (this.fireUntil || 0) && s.phase === 'crash') {
+        if (!this.fire) this.fire = this.play(this.bank.fire, .12, 1, 0, 0, true);
+      } else if (this.fire) {
+        this.fire.source.stop(); this.fire = null;
+      }
+    }
     if (s.phase === 'driving') {
       if (forward || !this.drive) this.engine(s, prev);
     } else if (this.drive) this.stop(this.drive);
@@ -182,16 +220,17 @@ export class CrashoutAudio {
     if (s.boosting && !prev.boosting) this.play(this.bank.rush, .24);
     if (fresh.length) this.impacts(fresh, s);
     if (s.phase === 'crash' && prev.phase === 'crash') this.slide(s, prev);
-    if (s.targetDown && !prev.targetDown) {
+    if (!this.recordedBank && s.targetDown && !prev.targetDown) {
       this.play(this.bank.bell, .14, 1.5, 0, .15);
       this.play(this.bank.bell, .14, 2, 0, .23);
     }
-    if (s.phase === 'round_over') {
+    if (!this.recordedBank && s.phase === 'round_over') {
       [1, 1.25, 1.5, 2].forEach((pitch, i) => this.play(this.bank.bell, .13, pitch, 0, .1 * i));
     }
   }
 
   dispose() {
+    this.realPromise = null;
     if (!this.ctx) return;
     this.stop(this.voices);
     this.output.disconnect();

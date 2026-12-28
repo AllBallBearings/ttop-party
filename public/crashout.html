@@ -23,11 +23,12 @@ small { display:block; margin-top:10px; color:#aec5e2 }
 <small>If Chrome downloads the model, open it from Files, or open this page in Safari and tap the picture.</small>
 <h2>Play on your table</h2>
 <p>Allow camera and motion access, then move sideways slowly until the surface indicator turns green. Tap the table to place the game.</p>
-<a id="play" href="./?crashout=surface">Play Crashout</a>
+<a id="play" href="./?crashout=surface">Play Crashout · Classic</a>
+<a id="realPlay" style="margin-top:10px;background:#2b5f63" href="./?crashout=surface&amp;style=realistic">Play Crashout · Realistic</a>
 <small>Solo play uses the camera and runs in your browser. For shared games, <a style="display:inline;background:none;padding:0" href="./">open the room lobby</a>.</small>
 <script>
 if (location.protocol === 'http:' && !['localhost','127.0.0.1'].includes(location.hostname)) {
-  const play = document.getElementById('play');
+  for (const play of [document.getElementById('play'), document.getElementById('realPlay')]) {
   const url = new URL(play.href);
   url.protocol = 'https:';
   url.port = '3443';
@@ -36,6 +37,7 @@ if (location.protocol === 'http:' && !['localhost','127.0.0.1'].includes(locatio
     url.port = info.httpsPort;
     play.href = url.href;
   }).catch(() => {});
+  }
 }
 </script>
 </html>

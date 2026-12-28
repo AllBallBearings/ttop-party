@@ -6,6 +6,7 @@ import { TEAMS, normalizeBasketballOptions } from './shared/tabletopBasketballRo
 import { getBasketballVolume, setBasketballVolume } from './games/basketballAudio.js';
 import { WEAPONS } from './shared/stickmanShowdownEngine.js';
 import { GameRoller } from './gameRoller.js';
+import { CRASHOUT_PRESENTATIONS, normalizeCrashoutPresentation } from './shared/crashoutPresentation.js';
 import { CITY_METRES } from './shared/crashoutScene.js';
 import { HostController } from './hostController.js';
 import {
@@ -148,6 +149,7 @@ const initialMeta = () => ({
   wins: {},
   participantReadiness: {},
   basketballOptions: normalizeBasketballOptions(),
+  crashoutPresentation: normalizeCrashoutPresentation(),
 });
 let hostMeta = initialMeta();
 
@@ -409,13 +411,15 @@ function handleGameStarted(msg) {
     getBoardScale: () => arTracker.boardScale,
     getViewYaw: () => viewYaw??Math.PI,
   });
-  arTracker.setGamePresentation(msg.gameId === 'tabletop-basketball' ? msg.config?.presentation : null);
+  arTracker.setGamePresentation(msg.gameId === 'tabletop-basketball' ? msg.config?.presentation :
+    msg.gameId === 'crashout' && normalizeCrashoutPresentation(msg.config?.presentation) === 'realistic' ? 'crashout-realistic' : null);
   arTracker.setPreviewDist(clientGame?.preferredPreviewDist || 13.5);
   arTracker.setPreviewLookAtY(clientGame?.preferredPreviewLookAtY ?? 0.4);
   const isPanda = msg.gameId === 'panda-ramen';
   els.touchOverlay.classList.toggle('panda-ramen-active', isPanda);
   document.body.classList.toggle('panda-ramen-active', isPanda);
   document.body.classList.toggle('tabletop-basketball-active', msg.gameId === 'tabletop-basketball');
+  document.body.dataset.crashoutStyle = msg.gameId === 'crashout' ? normalizeCrashoutPresentation(msg.config?.presentation) : '';
   document.body.classList.toggle('basketball-realistic', msg.gameId === 'tabletop-basketball' && msg.config?.presentation === 'realistic');
   lastBasketballHudEvent = null;
   resetActionButtons();
@@ -432,6 +436,7 @@ function handleReturnedLobby() {
   }
   if (els.eventFeed) els.eventFeed.innerHTML = '';
   currentGameId = null;
+  delete document.body.dataset.crashoutStyle;
   arTracker.setGamePresentation(null);
   arTracker.setPreviewDist(13.5);
   arTracker.setPreviewLookAtY(0.4);
@@ -506,6 +511,7 @@ if (DEBUG) window.__tabletop = {
   // controller in a network multiplayer session.
   get soloHost(){return soloMode ? hostController : null;},
   get basketballClient(){return soloMode && currentGameId==='tabletop-basketball' ? clientGame : null;},
+  get crashoutClient(){return soloMode && currentGameId==='crashout' ? clientGame : null;},
 };
 
 // ?debug also shows a small live readout of what the tracker believes, so a
@@ -758,6 +764,12 @@ function renderLobby() {
   document.getElementById('selectedGameControls').textContent = viewedGame?.controlsHint || 'Match settings apply to the whole table.';
   document.getElementById('gameSelectionHint').textContent = host ? 'Choose a game and configure the match before launching.' : 'Your host is setting up the match. You can scan the anchor while you wait.';
   const isBasketball = viewedGame?.id === 'tabletop-basketball';
+  const crashoutSettings = document.getElementById('crashoutSettings');
+  crashoutSettings.classList.toggle('hidden', viewedGame?.id !== 'crashout');
+  for (const input of crashoutSettings.querySelectorAll('input')) {
+    input.checked = input.value === normalizeCrashoutPresentation(hostMeta.crashoutPresentation);
+    input.disabled = !host;
+  }
   const humanCount = combined.filter(p=>p.connected && !p.isBot).length;
   const bbSettings = document.getElementById('basketballSettings');
   bbSettings.classList.toggle('hidden', viewedGame?.id !== 'tabletop-basketball');
@@ -1341,6 +1353,22 @@ els.startGameBtn.addEventListener('click', async () => {
   renderLobby();
 });
 
+const crashoutChoices = document.getElementById('crashoutStyleChoices');
+for (const style of CRASHOUT_PRESENTATIONS) {
+  const label = document.createElement('label');
+  label.className = 'crashout-style-choice';
+  const input = document.createElement('input');
+  input.type = 'radio'; input.name = 'crashout-style'; input.value = style.id;
+  input.checked = style.id === normalizeCrashoutPresentation();
+  const text = document.createElement('div');
+  const title = document.createElement('strong'); title.textContent = style.label;
+  const description = document.createElement('small'); description.textContent = style.description;
+  text.append(title, description); label.append(input, text); crashoutChoices.append(label);
+}
+crashoutChoices.addEventListener('change', event => {
+  if (isSelfHost() && event.target.checked) hostController.setCrashoutPresentation(event.target.value);
+});
+
 const basketballVolume = document.getElementById('basketballVolume');
 const basketballVolumeLabel = document.getElementById('basketballVolumeLabel');
 basketballVolume.value = String(Math.round(getBasketballVolume()*100));
@@ -1603,6 +1631,7 @@ if (surfaceScan) {
   link.href = './crashout.html';
   link.textContent = 'Open the Quick Look preview';
   enterSoloMode();
+  hostController.setCrashoutPresentation(new URLSearchParams(location.search).get('style'));
   hostController.startGame('crashout', { startPaused: true });
 } else if (new URLSearchParams(location.search).get('solo') === '1') {
   enterSoloMode();
