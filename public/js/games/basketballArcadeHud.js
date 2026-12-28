@@ -25,7 +25,7 @@ export class BasketballArcadeHud{
    const team=this.config.teams[p.team],character=team.players[p.characterIndex??p.index];
    const text=character.name.split(' ').at(-1).toUpperCase();
    if(name.textContent!==text)name.textContent=text;
-   card.style.setProperty('--star-team',team.color);
+   card.style.setProperty('--star-team',team.color);card.dataset.side=p.team;
    card.classList.toggle('controlling',p.controllerId===this.self);
    card.classList.toggle('hot',p.heat>=2);
    label.textContent=p.heat>=2?'HEAT':'TURBO';
