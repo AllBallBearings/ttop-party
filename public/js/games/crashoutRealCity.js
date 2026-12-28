@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { cityLots, CITY_SIZE } from '../shared/crashoutScene.js';
-import { elevation } from '../shared/crashoutCourses.js';
+import { courses, elevation } from '../shared/crashoutCourses.js';
 
 // Coordinates here are simulation metres, with Z reflected only at the art
 // boundary. Realistic lots preserve the exact contact envelopes; artwork is
@@ -14,6 +14,7 @@ const cyl = new THREE.CylinderGeometry(.5,.5,1,14);
 const taper = new THREE.CylinderGeometry(.22,.5,1,10);
 const sphere = new THREE.IcosahedronGeometry(.5,1);
 const shard = new THREE.DodecahedronGeometry(.5,0);
+const shrubGeo = new THREE.IcosahedronGeometry(.5,0);
 // Four irregular triangles share identical upright UVs in intact state.
 // Front and reverse faces are authored, not a global double-sided draw.
 const paneCorners=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]], paneCenter=[.13,-.12];
@@ -79,6 +80,20 @@ class CityBatch {
   }
   box(x,y,z,w,h,d,tile,tint,rx=0,ry=0,rz=0,sub) {this.part(cube,x,y,z,w,h,d,tile,tint,rx,ry,rz,sub);}
   flat(x,y,z,w,d,tile,tint,rx=0) {this.part(plane,x,y,z,w,1,d,tile,tint,rx);}
+  terrain(x1,x2,z1,z2,height,tile,tint) {
+    const verts=[[x1,z1],[x2,z1],[x2,z2],[x1,z2]],uv=[[0,0],[1,0],[1,1],[0,1]],start=this.p.length/3;
+    const [u0,v0,uw,vh]=tileUV(tile);
+    color.set(tint);
+    for(let i=0;i<4;i++){
+      const [x,z]=verts[i],y=height(x,z);
+      const dx=(height(x+.12,z)-height(x-.12,z))/.24;
+      const dz=(height(x,z+.12)-height(x,z-.12))/.24;
+      n.set(-dx,1,dz).normalize();
+      this.p.push(x,y,-z);this.n.push(n.x,n.y,n.z);
+      this.uv.push(u0+uv[i][0]*uw,v0+uv[i][1]*vh);this.c.push(color.r,color.g,color.b);
+    }
+    this.i.push(start,start+1,start+2,start,start+2,start+3);
+  }
   mesh(mat,name) {
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));
@@ -585,6 +600,79 @@ export function disposeRealCity(board){
 
 // Preview-only surroundings: natural atmospheric perspective beyond the
 // miniature's edge without adding objects to the shared AR camera image.
+function previewTerrain(b,index){
+  const course=courses[index],water=index===3,embank=index===0||index===2;
+  const far=Math.min(course.start-24,-160);
+  const h=(x,z)=>{
+    if(!embank)return -.96;
+    const distance=Math.max(0,Math.abs(x)-5.37);
+    const near=clamp(1-distance/23);
+    const grade=elevation(course,Math.min(-26,z));
+    const taper=clamp((-26-z)/9);
+    const undulation=(Math.sin(x*.127+z*.071)*.55+Math.cos(z*.096-x*.051)*.43+.30)*clamp(distance/13);
+    return -.96+(grade-.12)*near*taper+undulation*(1-near*.60);
+  };
+  // Fine tiled terrain only in chase preview, not collision/AR. The
+  // longitudinal embankment slopes naturally under guardrail on hill routes.
+  if(!water)for(const side of [-1,1]){
+    const xx=[5.38,7.4,10.5,14,18,23,29,36,44,52,62,74,88,104,122];
+    const zNear=-26,step=4.4;
+    for(let j=0;zNear-j*step>far;j++)for(let i=0;i<xx.length-1;i++){
+      const za=zNear-(j+1)*step,zb=zNear-j*step,x0=xx[i]*side,x1=xx[i+1]*side;
+      const shoulder=i===0;
+      const noise=rand(j*31+i*9+side*71);
+      const tint=shoulder?0xb6b3a1:noise>.60?0xd3d9c0:noise>.28?0xe5e5cb:0xc3cdb2;
+      b.terrain(Math.min(x0,x1),Math.max(x0,x1),za,zb,h,shoulder?1:13,tint);
+    }
+    // Dry scrub, scattered low bushes and verge markers. These are outside
+    // the game board; low organic shapes add parallax without extra draws.
+    for(let k=0;k<132;k++){
+      const z=-30-rand(k*73+side*11)*(Math.abs(far)-35),x=side*(8.0+rand(k*17+side*97)*45);
+      const y=h(x,z),r=.32+rand(k*3+side)*1.23;
+      if(k%6===0){
+        b.part(taper,x,y+1.05,z,.15,2.1,.15,2,0x8c846d);
+        for(let j=0;j<6;j++) {
+          const a=j*2.4+k;
+          b.part(shrubGeo,x+Math.sin(a)*r*.6,y+1.8+rand(j*17+k)*.69,z+Math.cos(a)*r*.6,r*1.36,r*.94,r*1.13,13,0xaac397,0,a);
+        }
+      }else{
+        for(let j=0;j<3;j++)b.part(shrubGeo,x+Math.sin(j*2.4+k)*r*.45,y+r*.24,z+Math.cos(j*2.4+k)*r*.45,r*.91,r*.47,r*.93,13,0xb0bd92,0,k);
+      }
+    }
+    for(let k=0;k<6;k++){
+      const x=side*6.65,z=-39-k*17,y=h(x,z);
+      b.box(x,y+.48,z,.075,.96,.075,11,0xd4cfb9);
+      b.box(x,y+.82,z,.103,.21,.105,6,0xa89a64);
+    }
+    // Roadside service/industrial buildings with true footprint and sloped
+    // roofs, rather than identical slab silhouettes. Keep far from driving lane.
+    for(let k=0;k<5;k++){
+      const z=-42-k*18.2+rand(k+side*27)*4.8,x=side*(26+rand(k*7+side*14)*9);
+      const y=h(x,z),w=5.5+rand(k*3+side)*4.3,d=7.2+rand(k*19+side)*4.8,hh=3.5+rand(k*51+side)*2.7;
+      const tint=[0xd4c8ba,0xc5bbb0,0xc1c8c6,0xb6beb7][k%4];
+      b.box(x,y+hh/2,z,w,hh,d,k%3===0?2:3,tint);
+      if(k%2===0){
+        for(const ss of [-1,1])b.box(x+ss*w*.245,y+hh+.38,z,w*.52,.12,d+.15,7,0xb4a096,0,0,-ss*.25);
+      }else b.box(x,y+hh+.10,z,w+.24,.22,d+.24,7,0xb1b5af);
+      for(let q=0;q<3;q++){
+        b.box(x+(q-1)*w*.28,y+1.65,z+d*.5+.05,w*.19,1.65,.09,4,0xc0c9ca);
+        b.box(x-side*(w*.5+.06),y+1.63,z+(q-1)*d*.29,.09,1.65,d*.19,4,0xb3c0c1);
+      }
+      b.flat(x,y+.02,z+d*.75,w+1.1,d*.5,0,0xc3c6be);
+    }
+  }
+  else{
+    // Harbor approach over estuary water: deck poles, low bulkhead and
+    // quayside stacks add recognizable port details without a sky-only void.
+    for(const side of [-1,1])for(let k=0;k<8;k++){
+      const x=side*(16+(k%2)*9),z=-33-k*13;
+      b.box(x,-.24,z,12,.50,9,10,0xbfb8a8);
+      b.box(x,1.4,z,3.1,2.6,7,9,[0xa17c62,0x839d95,0xb3a48c][k%3]);
+      b.box(x,2.8,z,3.1,.14,7.1,9,0xb7a68f);
+      for(const end of [-1,1])b.part(cyl,x+end*5.5,.42,z+4.6,.55,.90,.55,6,0x8e8272);
+    }
+  }
+}
 export function makeRealBackdrop(index=0) {
   const b=new CityBatch();
   const map=texture('city-color.jpg',THREE.SRGBColorSpace);
@@ -592,7 +680,10 @@ export function makeRealBackdrop(index=0) {
   const water=index===3;
   // Outside the active intersection only, visual streets extend into a
   // surrounding neighbourhood. The square remains the sole physics arena.
-  b.box(0,-1.42,-32,360,1.0,350,10,water?0x81969d:0xb9bab2);
+  // Fine repeated surface eliminates a stretched ground texture.
+  b.box(0,-1.53,-32,360,1.0,350,10,water?0x81969d:0xb9bab2);
+  patch(b,0,-32,360,350,-1.01,water?4:13,water?0xaabfc4:0xc6cdb8,6);
+  previewTerrain(b,index);
   for(const s of [-1,1]){
     // Road segments outside the contact city at its original street width.
     for(let j=0;j<20;j++){
@@ -616,11 +707,17 @@ export function makeRealBackdrop(index=0) {
     const seed=j*17+row*73+index*11,wx=-119+j*12.4+row*3.4,wz=48+row*27+rand(seed)*8;
     if(Math.abs(wx)<6.1)continue;
     const ww=6+rand(seed+1)*5,deep=7+rand(seed+2)*5;
-    const height=6+rand(seed+3)*(index===1?32:index===3?15:20)+(row===1?6:0);
+    const height=5+rand(seed+3)*(index===1?39:index===3?14:24)+(row===1?6:0);
     const tint=[0xe0dbce,0xb2b7b7,0xbdc8cc,0xc9ccc7,0xd5c5b8][j%5];
     const wall=(j+row)%4===1?2:3;
     b.box(wx,(height-2)/2,wz,ww,height+2,deep,wall,tint);
     b.box(wx,height+.30,wz,ww+.16,.48,deep+.16,7,0xd4d7cf);
+    if(j%5===0){
+      const bonus=5+rand(seed+7)*7;
+      b.box(wx+ww*.12,height+bonus*.5,wz,ww*.63,bonus,deep*.73,wall,tint);
+      b.box(wx+ww*.12,height+bonus,wz,ww*.68,.21,deep*.77,3,0xc7c7bc);
+      for(let level=1;level<bonus-1;level+=2.6)b.box(wx+ww*.12,height+level,wz-deep*.366-.04,ww*.49,1.4,.08,4,0xc2d0d2);
+    }
     for(let floor=1;floor<height-1;floor+=2.85){
       const windows=Math.max(2,Math.floor(ww/2.5));
       for(let k=0;k<windows;k++){

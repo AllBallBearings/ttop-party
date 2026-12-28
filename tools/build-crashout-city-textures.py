@@ -121,18 +121,14 @@ add(c,h,.78+.10*fnoise())
 # 12 painted yellow asphalt stripe
 c,h=aggregate((220,181,68),28,9);holes=noise(95)>.44;c[holes]*=.39
 add(c,h,.78+.10*fnoise())
-# 13 vegetation / dry soil under roots
-c,h=aggregate((123,135,92),19,5)
-leaf=Image.fromarray(np.clip(c,0,255).astype('uint8'));ld=ImageDraw.Draw(leaf)
-height=Image.new('L',(N,N),60); hd=ImageDraw.Draw(height)
-for k in range(880):
-    xx,yy=rng.integers(-8,N+5,2);r=int(rng.integers(2,9));w=int(rng.integers(2,6))
-    light=int(rng.integers(-34,38));col=(123+light,132+light,83+light//2)
-    box=(xx-w,yy-r,xx+w,yy+r)
-    ld.ellipse(box,fill=col)
-    hd.ellipse(box,fill=int(65+light*.6))
-c=np.asarray(leaf).astype(float)+rng.normal(0,4,(N,N,1));h=np.asarray(height).astype(float)/85
-add(c,h,.95)
+# 13 grass and dry soil: subtly varying actual-scale blades and dry tuft tips.
+c,h=aggregate((117,125,79),24,8)
+vegetation=Image.fromarray(np.clip(c,0,255).astype('uint8'));gd=ImageDraw.Draw(vegetation)
+for k in range(1600):
+    xx,yy=rng.integers(-4,N+4,2);length=int(rng.integers(2,8));shift=int(rng.integers(-28,29))
+    gd.line((xx,yy,xx+int(rng.integers(-2,3)),yy-length),fill=(117+shift,128+shift,78+shift//2),width=1)
+c=np.asarray(vegetation).astype(float)+rng.normal(0,2,(N,N,1))
+add(c,h,.96)
 # 14 original commercial signs, eight independent two-column/4-row regions
 sign=Image.new('RGB',(N,N))
 draw=ImageDraw.Draw(sign)
