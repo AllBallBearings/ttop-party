@@ -17,10 +17,10 @@ try{
     window.requestAnimationFrame=cb=>setTimeout(()=>raf(cb),500);
   });
   await page.goto(url);await page.waitForSelector('#roleBadge.is-host');
-  await page.click('#stepTabSetup');await page.click('#setupModeBtn');await page.click('#nextToGamesBtn');
+  await page.click('#stepTabBoard');await page.click('#setupModeBtn');await page.click('#stepTabGames');
   await page.click('.game-card-option[aria-label="Crashout"]');
   await page.check('input[name="crashout-style"][value='+style+']');
-  await page.click('#startGameBtn');await page.waitForSelector('[data-crashout=ready]');console.log(style,'launched');
+  await page.click('#stepTabLaunch');await page.click('#startGameBtn');await page.waitForSelector('[data-crashout=ready]');console.log(style,'launched');
   await page.waitForFunction(()=>{const c=window.__tabletop.crashoutClient;return c?.vehicles?.length>=18&&c.vehicles.every(v=>v.assetReady&&v.mesh?.parent);},null,{timeout:60000});
   // Wait for async models and real environment.
   if(style==='realistic')await page.waitForFunction(()=>window.__tabletop.arTracker.scene.environment,null,{timeout:60000});

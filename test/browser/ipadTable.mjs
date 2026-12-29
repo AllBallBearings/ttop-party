@@ -108,7 +108,7 @@ const fixture = async (initial) => {
   const measure = () => page.evaluate(() => window.measure());
   if (!scan) {
     await page.waitForSelector('#roleBadge.is-host');
-    await page.tap('#stepTabSetup');
+    await page.tap('#stepTabBoard');
     await page.waitForTimeout(400);
     await page.tap('#scanBoardBtn');
     await page.waitForSelector('#lobbyModal.hidden', { state: 'attached' });
@@ -133,9 +133,10 @@ const fixture = async (initial) => {
     await page.tap('#stepTabGames');
     await page.waitForTimeout(400);
     await page.tap('.roller-dot[aria-label="Crashout"]');
-    await page.waitForSelector('#startGameBtn:text("Start Crashout")');
+    await page.tap('#stepTabLaunch');
+    await page.waitForSelector('#startGameBtn[aria-label="Start Crashout"]');
     await page.waitForTimeout(400);
-    await page.tap('#startGameBtn');
+    await page.tap('#stepTabLaunch');await page.tap('#startGameBtn');
   }
   await page.waitForSelector('#shootBtn:visible');
   await frames(initial, [0]);

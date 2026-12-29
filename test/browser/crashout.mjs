@@ -22,6 +22,7 @@ async function phone(url) {
     if (state?.phase === 'crash' && state.events.some(e => e[5] > 0)) p.firstBlast ??= state.frame;
   }));
   await p.goto(url);
+  if(await p.locator('#welcomeHostBtn').isVisible())await p.tap('#welcomeHostBtn');
   return p;
 }
 async function shot(p, name) {
@@ -30,7 +31,8 @@ async function shot(p, name) {
 async function start(p) {
   await p.tap('#stepTabGames');
   await p.tap('.roller-dot[aria-label="Crashout"]');
-  await p.waitForSelector('#startGameBtn:text("Start Crashout")');
+  await p.tap('#stepTabLaunch');
+  await p.waitForSelector('#startGameBtn[aria-label="Start Crashout"]');
   await p.waitForTimeout(700);
   await shot(p, 'catalog');
   await p.tap('#startGameBtn');

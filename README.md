@@ -1,14 +1,16 @@
 # Tabletop AR Multiplayer Game Suite
 
 A QR-anchored mobile web AR tabletop multiplayer mini-game suite.
-The first player at a table hosts its game engine in their browser. On GitHub Pages, opening the default URL groups players by public IP. Different networks can share an IP, and two phones on one Wi-Fi network can use different addresses. A printed board QR sets the physical position. **Invite QR** sets the multiplayer room.
+The landing page lets players explicitly **Host a game**, **Join a game**, or **Play solo**. The host runs the engine in their browser. An invite QR sets the multiplayer room; the separate printed anchor QR sets physical position.
 
-## If the game wheel is locked
+## Guided lobby
 
-A guest sees the host’s name and a read-only wheel. From **Table & Players** or **Choose Game**, wait for that host, or choose either option below. Both keep the camera and board placement. Leaving an active game requires confirmation.
+1. **Players**: create a table or open an invite, enter your name, invite friends, and check the roster. Every phone should use the same Wi-Fi for local play. A cloud relay also supports cross-network invites; web browsers cannot expose the Wi-Fi name, so the host can optionally share a manual network label in the room.
+2. **Game**: host chooses a playable title and configures applicable options; guests get a read-only view. The four games are Stickman Showdown, Crashout, Pixel Hoops, and Trademarked Basketball League Live Jam Dos Mil Veintisiete.
+3. **Table**: each player scans the same printed tabletop anchor (AR), or chooses camera-free 3D. Choose board scale; lock physical placement before launching or finish in-game.
+4. **Play**: review match settings, roster and group readiness. Host starts the match; guests wait for automatic launch.
 
-- **Host a New Table** opens an independent room with a random URL. Choose a game or go to **Table & Players → Invite QR**. People at the previous table stay there. Anyone with the new invite can join.
-- **Play Solo** runs locally without a relay. You can also open [the solo chooser](https://allballbearings.github.io/ttop-party/?solo=1) directly. Choose **Host a New Table** later to invite friends.
+**Session options** allows hosting a new room, playing solo, or returning home. A new table gets a random invite URL and does not transfer the old group's players. Explicit invite links and solo URLs continue to work. The shared-network lobby remains an optional legacy path grouped by public IP on the Worker, not a verified Wi-Fi match. Different networks may share a public IP, and phones on the same Wi-Fi may have different addresses. The browser never opens a room merely by visiting the home page.
 
 The Pages workflow publishes only `public/`. Both recovery options work with the previous relay. The relay lifecycle fixes require a separate Worker update. The updated relay gives disconnected players seven seconds to reconnect, then promotes the longest-connected available guest if the host left. Updated clients also answer liveness probes every 20 seconds. Two consecutive missed replies trigger disconnect handling on the next check. A lost host engine returns the table to the lobby.
 
@@ -26,9 +28,9 @@ The Pages workflow publishes only `public/`. Both recovery options work with the
 
 A separate full-court tabletop game, letting you mix **2-on-2 or 5-on-5**, **Arcade or Simulation rules**, **Arcade or Realistic presentation**, and **normal or big heads**. Choose original fictional home and away teams and individual starters. Open positions are automatically filled by AI; up to eight connected humans can participate under the current room limit. Extra humans beyond the active slots can observe.
 
-1. Enter a display name in **Session & Table**. Invite friends with **Invite QR**. Each phone scans the separate printed tabletop anchor, or chooses **3D View** for a regular camera-free experience.
-2. The host selects **Trademarked Basketball League Live Jam Dos Mil Veintisiete** in **Game Setup**, sets team size, rules, art style, head size, teams, lineup, match duration and score cap. Guests see the host's settings and can place their board while waiting.
-3. Start the match. Use the camera-relative stick to move; on offense hold/release **SHOOT** for shot timing, **JUKE** to change direction, **PASS**, **TURBO** and **SWITCH**. Near the rim shots can become dunks; turbo passes into the lane can become alley-oops. On defense use **BLOCK**, **STEAL**, turbo and switch. 5-on-5 supports substitutions at dead ball. Keyboard: WASD/arrows, Space for juke/block, F for shoot/steal, E pass, Shift turbo, Q switch, R substitute.
+1. Host or join, enter a display name in **Players**, and invite friends using the invite QR.
+2. The host selects **Trademarked Basketball League Live Jam Dos Mil Veintisiete** in **Game**, sets team size, rules, art style, head size, teams, lineup, match duration and score cap. Guests see the host's settings and can place their board while waiting.
+3. In **Table**, each phone scans the printed tabletop anchor or chooses 3D view. Review and start in **Play**. Use the camera-relative stick to move; on offense hold/release **SHOOT** for shot timing, **JUKE** to change direction, **PASS**, **TURBO** and **SWITCH**. Near the rim shots can become dunks; turbo passes into the lane can become alley-oops. On defense use **BLOCK**, **STEAL**, turbo and switch. 5-on-5 supports substitutions at dead ball. Keyboard: WASD/arrows, Space for juke/block, F for shoot/steal, E pass, Shift turbo, Q switch, R substitute.
 
 The production redesign deliberately separates the styles. **Arcade** now
 has a separate 3D coin-op court and saturated arena artwork, a smooth-pixel

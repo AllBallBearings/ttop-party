@@ -8,20 +8,21 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--no-sandbox'] });
-  for (const title of ['Stickman Showdown', 'Crashout', 'Pixel Hoops 1-on-1', 'Panda Ramen Rumble', 'Trademarked Basketball League Live Jam Dos Mil Veintisiete']) {
+  for (const title of ['Stickman Showdown', 'Crashout', 'Pixel Hoops 1-on-1', 'Trademarked Basketball League Live Jam Dos Mil Veintisiete']) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
+    await page.addInitScript(()=>{const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>setTimeout(()=>raf(cb),250);});
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
     await page.goto(base);
     await page.waitForSelector('#roleBadge.is-host');
-    await page.click('#stepTabSetup');
+    await page.click('#stepTabBoard');
     await page.click('#setupModeBtn');
-    await page.click('#nextToGamesBtn');
+    await page.click('#stepTabGames');
     await page.click('.game-card-option[aria-label="' + title + '"]');
     assert.equal(await page.textContent('#selectedGameHeading'), title);
-    assert.equal(await page.textContent('#startGameBtn'), 'Start ' + title);
-    await page.click('#startGameBtn');
+    assert.equal(await page.getAttribute('#startGameBtn','aria-label'), 'Start ' + title);
+    await page.click('#stepTabLaunch');await page.click('#startGameBtn',{timeout:90000});
     await page.waitForSelector('#lobbyModal.hidden', { state: 'attached' });
     await page.waitForSelector('#touchOverlay:visible');
     await page.waitForTimeout(500);

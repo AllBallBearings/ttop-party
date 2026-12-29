@@ -35,31 +35,6 @@ export const GAME_CATALOG = [
     status: 'playable',
     controlsHint: 'Move • Shoot hold/release • Juke/block • Pass • Turbo • Switch',
   },
-  {
-    id: 'panda-ramen',
-    name: 'Panda Ramen Rumble',
-    tagline: 'Turn-based 4v4 panda artillery! Nab rival ramen bowls & send chubby pandas rolling home to nap.',
-    minPlayers: 1,
-    maxPlayers: 8,
-    status: 'playable',
-    controlsHint: 'D-Pad: ◀▶ direction, ▲▼ distance • NEXT swaps panda • Pick weapon & ARC on wheel • Tap FIRE!',
-  },
-  {
-    id: 'sumo-bumper',
-    name: 'Tabletop Sumo',
-    tagline: 'Knock rival stickmen off the AR platform edge.',
-    minPlayers: 2,
-    maxPlayers: 8,
-    status: 'coming_soon',
-  },
-  {
-    id: 'king-of-qr',
-    name: 'King of the QR',
-    tagline: 'Hold the center beacon while dodging blasts.',
-    minPlayers: 2,
-    maxPlayers: 8,
-    status: 'coming_soon',
-  },
 ];
 
 export function getGameDefinition(gameId) {

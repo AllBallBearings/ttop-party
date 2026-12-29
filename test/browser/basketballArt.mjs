@@ -19,7 +19,7 @@ try {
   await page.selectOption('[data-basketball-option="presentation"]',mode);
   await page.selectOption('[data-basketball-option="teamSize"]',String(teamSize));
   await page.selectOption('[data-basketball-option="bigHeads"]',mode==='arcade'?'true':'false');
-  await page.click('#startGameBtn');await page.waitForSelector('body.tabletop-basketball-active');
+  await page.click('#stepTabLaunch');await page.click('#startGameBtn');await page.waitForSelector('body.tabletop-basketball-active');
   await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n;},2*teamSize,{timeout:60000});
   const camera=page.locator('.basketball-camera-option');await camera.waitFor();
   assert.equal(await camera.textContent(),'TV CAM');

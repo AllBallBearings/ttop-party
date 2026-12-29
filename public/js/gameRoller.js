@@ -95,82 +95,6 @@ export function renderGameGraphic(gameId) {
         <circle cx="42" cy="33" r="21" fill="#f68a39" stroke="#491811" stroke-width="3"/>
         <path d="M22 33H62M42 13V53M26 19Q46 33 26 47M58 19Q38 33 58 47" stroke="#491811" stroke-width="2" fill="none"/>
       </svg>`;
-    case 'panda-ramen':
-      return `
-        <svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true">
-          <defs>
-            <linearGradient id="prSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#38bdf8"/>
-              <stop offset="65%" stop-color="#7dd3fc"/>
-              <stop offset="100%" stop-color="#5a8f34"/>
-            </linearGradient>
-          </defs>
-          <rect width="112" height="88" rx="14" fill="url(#prSky)"/>
-          <!-- Towering cliffs & waterfall -->
-          <polygon points="4,72 18,16 32,72" fill="#6b7068"/>
-          <polygon points="24,22 38,22 42,72 20,72" fill="#38bdf8"/>
-          <line x1="28" y1="24" x2="27" y2="66" stroke="#e0f2fe" stroke-width="2" stroke-dasharray="6 4"/>
-          <line x1="34" y1="28" x2="35" y2="68" stroke="#e0f2fe" stroke-width="2" stroke-dasharray="5 5"/>
-          <polygon points="36,72 48,24 62,72" fill="#7c8076"/>
-          <!-- Green valley hill -->
-          <ellipse cx="62" cy="76" rx="56" ry="20" fill="#76a03b"/>
-          <!-- Fat-and-happy panda -->
-          <circle cx="57" cy="57" r="16" fill="#f5efe2" stroke="#1f2937" stroke-width="2"/>
-          <ellipse cx="57" cy="49" rx="15" ry="5.5" fill="#25242b"/>
-          <circle cx="57" cy="36" r="12" fill="#f5efe2" stroke="#1f2937" stroke-width="2"/>
-          <circle cx="47" cy="26" r="4.5" fill="#25242b"/>
-          <circle cx="67" cy="26" r="4.5" fill="#25242b"/>
-          <ellipse cx="52.5" cy="36" rx="3.4" ry="2.6" fill="#25242b"/>
-          <ellipse cx="61.5" cy="36" rx="3.4" ry="2.6" fill="#25242b"/>
-          <circle cx="52.5" cy="35.5" r="1.1" fill="#ffffff"/>
-          <circle cx="61.5" cy="35.5" r="1.1" fill="#ffffff"/>
-          <ellipse cx="57" cy="39.5" rx="2.3" ry="1.6" fill="#25242b"/>
-          <path d="M54,42 Q57,44.5 60,42" fill="none" stroke="#25242b" stroke-width="1.5" stroke-linecap="round"/>
-          <!-- Whimsical polka-dot rocket launcher -->
-          <g transform="translate(76, 42) rotate(-22)">
-            <rect x="-12" y="-5" width="22" height="10" rx="2" fill="#6f873f" stroke="#111827" stroke-width="1.8"/>
-            <ellipse cx="14" cy="0" rx="7" ry="5.5" fill="#d95397" stroke="#111827" stroke-width="1.8"/>
-            <circle cx="13" cy="-1.5" r="1.6" fill="#f7e231"/>
-            <circle cx="16" cy="2" r="1.3" fill="#f7e231"/>
-          </g>
-          <!-- Steaming red ramen bowl -->
-          <path d="M74,66 Q76,78 88,78 Q100,78 102,66 Z" fill="#d43f33" stroke="#111827" stroke-width="1.8"/>
-          <ellipse cx="88" cy="66" rx="14" ry="4" fill="#f5d565" stroke="#111827" stroke-width="1.5"/>
-          <line x1="88" y1="64" x2="104" y2="54" stroke="#92400e" stroke-width="2" stroke-linecap="round"/>
-          <path d="M83,59 Q81,54 84,51 M90,58 Q88,53 91,50" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
-        </svg>`;
-
-    case 'sumo-bumper':
-      return `
-        <svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true">
-          <rect width="112" height="88" rx="14" fill="#1e1b2e"/>
-          <ellipse cx="56" cy="58" rx="42" ry="18" fill="#d6b47c" stroke="#92400e" stroke-width="3"/>
-          <ellipse cx="56" cy="58" rx="34" ry="13" fill="none" stroke="#fef3c7" stroke-width="2.5" stroke-dasharray="6 4"/>
-          <circle cx="40" cy="46" r="11" fill="#fb7185" stroke="#881337" stroke-width="2"/>
-          <circle cx="40" cy="34" r="6" fill="#fda4af" stroke="#881337" stroke-width="1.8"/>
-          <circle cx="72" cy="46" r="11" fill="#60a5fa" stroke="#1e3a8a" stroke-width="2"/>
-          <circle cx="72" cy="34" r="6" fill="#93c5fd" stroke="#1e3a8a" stroke-width="1.8"/>
-          <path d="M51,44 L61,44 M56,39 L56,49" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
-        </svg>`;
-
-    case 'king-of-qr':
-      return `
-        <svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true">
-          <rect width="112" height="88" rx="14" fill="#0f172a"/>
-          <!-- Glowing QR pedestal -->
-          <rect x="34" y="42" width="44" height="36" rx="6" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5"/>
-          <rect x="40" y="48" width="10" height="10" fill="#0f172a"/>
-          <rect x="62" y="48" width="10" height="10" fill="#0f172a"/>
-          <rect x="40" y="62" width="10" height="10" fill="#0f172a"/>
-          <rect x="54" y="55" width="6" height="6" fill="#0f172a"/>
-          <rect x="63" y="63" width="8" height="8" fill="#0f172a"/>
-          <!-- Golden crown -->
-          <polygon points="36,36 42,16 56,28 70,16 76,36" fill="#facc15" stroke="#854d0e" stroke-width="2" stroke-linejoin="round"/>
-          <circle cx="42" cy="14" r="3" fill="#fef08a"/>
-          <circle cx="56" cy="12" r="3.5" fill="#fef08a"/>
-          <circle cx="70" cy="14" r="3" fill="#fef08a"/>
-        </svg>`;
-
     default:
       return `<svg viewBox="0 0 112 88" class="roller-art-svg" aria-hidden="true"><rect width="112" height="88" rx="14" fill="#1e293b"/></svg>`;
   }
@@ -196,9 +120,9 @@ export class GameRoller {
       button.dataset.gameId = g.id;
       button.setAttribute('aria-label', g.name);
       button.innerHTML = `
-        <span class="game-card-art">${renderGameGraphic(g.id)}</span>
+        <span class="game-card-art">${g.id==='crashout' ? '<img src="./assets/lobby/crashout.jpg" alt="" loading="lazy">' : g.id==='tabletop-basketball' ? '<img src="./assets/lobby/basketball.jpg" alt="" loading="lazy">' : renderGameGraphic(g.id)}</span>
         <span class="game-card-copy">
-          <span class="game-card-status">${g.status === 'playable' ? 'PLAY' : 'COMING SOON'}</span>
+          <span class="game-card-status">${g.id === 'tabletop-basketball' ? '2v2 / 5v5' : g.id === 'pixel-hoops' ? '1v1 · ROTATION' : g.id === 'crashout' ? 'CRASH CHALLENGE' : 'ARENA BATTLE'}</span>
           <strong>${escapeHtml(g.name)}</strong>
           <span class="game-card-description">${escapeHtml(g.tagline)}</span>
         </span>

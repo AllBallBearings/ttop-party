@@ -20,7 +20,7 @@ try {
    await page.selectOption('[data-basketball-option="teamSize"]',String(teamSize));
    await page.selectOption('[data-basketball-option="presentation"]',presentation);
    await page.selectOption('[data-basketball-option="bigHeads"]','false');
-   await page.click('#startGameBtn');
+   await page.click('#stepTabLaunch');await page.click('#startGameBtn');
    await page.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden',{state:'attached'});
    const want=!blocked?teamSize*2:0;
    if(want)await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n;},want,{timeout:30000});

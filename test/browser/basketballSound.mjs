@@ -32,7 +32,7 @@ try {
   await page.click('.game-card-option[aria-label="'+title+'"]');
   await page.selectOption('[data-basketball-option="presentation"]',mode);
   await page.selectOption('[data-basketball-option="teamSize"]','2');
-  await page.click('#startGameBtn');
+  await page.click('#stepTabLaunch');await page.click('#startGameBtn');
   await page.waitForSelector('body.tabletop-basketball-active');
   // App has unlocked context by gesture; if platform defers it, use a
   // normal in-game keyboard action to exercise the same unlock path.
