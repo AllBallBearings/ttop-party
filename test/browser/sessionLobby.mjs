@@ -15,7 +15,7 @@ sockets.on('connection', (ws, req) => {
 });
 const origin = 'http://127.0.0.1:' + server.address().port;
 const relay = origin.replace('http:', 'ws:') + '/ws';
-const url = origin + '/public/index.html?debug=1&room=hoops-lobby-test&relay=' + encodeURIComponent(relay);
+const url = origin + '/public/index.html?debug=1&relay=' + encodeURIComponent(relay);
 
 let browser;
 const errors = [];
@@ -46,13 +46,14 @@ try {
   }));
   const guest = await open({ width: 1100, height: 760 });
   await host.goto(url);
+  await host.click('#welcomeHostBtn');
   await host.waitForSelector('#roleBadge.is-host');
   assert.equal(await host.evaluate(() => window.__tabletop.arTracker.cameraStarted), false);
   await host.fill('#nameInput', 'Host Tester');
   await host.click('#saveNameBtn');
   await host.click('#joinQrBtn');
   const invite = await host.textContent('#joinUrlText');
-  assert.equal(new URL(invite).searchParams.get('room'), 'hoops-lobby-test');
+  assert.equal(new URL(invite).searchParams.get('room'), new URL(host.url()).searchParams.get('room'));
   await host.click('#closeJoinQrBtn');
   await guest.goto(invite);
   await guest.waitForSelector('#roleBadge:text("HOST: Host Tester")');

@@ -40,7 +40,7 @@ const fixture = async (initial) => {
         return frame;
       };` });
   });
-  const query = scan ? 'crashout=surface' : 'room=ipad';
+  const query = scan ? 'crashout=surface' : '';
   await page.goto('http://127.0.0.1:' + server.address().port + '/public/index.html?' + query + '&debug');
   await page.waitForFunction(() => window.__tabletop?.arTracker.engine.state === 'running');
   await page.addStyleTag({ content: 'pre {display:none!important}' });
@@ -107,6 +107,7 @@ const fixture = async (initial) => {
   }, { angle, xs, motion });
   const measure = () => page.evaluate(() => window.measure());
   if (!scan) {
+    await page.tap('#welcomeHostBtn');
     await page.waitForSelector('#roleBadge.is-host');
     await page.tap('#stepTabBoard');
     await page.waitForTimeout(400);

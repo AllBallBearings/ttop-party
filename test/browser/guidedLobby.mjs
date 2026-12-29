@@ -40,6 +40,26 @@ try {
  await tab(host,'closeJoinQrBtn');
  await tab(guest,'welcomeJoinBtn'); await guest.fill('#joinInput','bad invite'); await guest.locator('#joinForm button').click();
  assert.match(await guest.textContent('#joinError'),/valid/);
+ // A syntactically valid typo creates an empty relay room on the older
+ // Worker. It must remain a retry, even during the relay's host grace period.
+ const wrong='does-not-exist-'+Date.now().toString(36);
+ for(let attempt=0;attempt<2;attempt++){
+  await guest.fill('#joinInput',wrong); await guest.locator('#joinForm button').click();
+  await guest.waitForSelector('#joinError:text("No active host found")',{timeout:16000});
+  assert.equal(await guest.locator('#lobbyWelcome').isVisible(),true);
+  assert.equal(await guest.locator('#roleBadge.is-host').count(),0);
+  assert.equal(await guest.inputValue('#joinInput'),wrong);
+ }
+ // QR/deep-link joins have the same protection, not just the pasted form.
+ const invalidLink=new URL(invite);invalidLink.searchParams.set('room','expired-invite');
+ const expired=await open();await expired.goto(invalidLink.toString());
+ await expired.waitForSelector('#joinError:text("No active host found")');
+ assert.equal(await expired.locator('#lobbyWelcome').isVisible(),true);
+ const connectionsBeforeMalformed= openConnections;
+ await expired.goto(home+'?room=');
+ await expired.waitForSelector('#joinError:text("invalid table code")');
+ assert.equal(openConnections,connectionsBeforeMalformed,'malformed invite must not open a shared room');
+ await expired.context().close();
  await guest.fill('#joinInput',invite); await guest.locator('#joinForm button').click();
  await guest.waitForSelector('#roleBadge:text("HOST: Demo Host")');
  await guest.fill('#nameInput','Demo Guest'); await tab(guest,'saveNameBtn');
@@ -79,7 +99,13 @@ try {
  await host.click('#startGameBtn',{timeout:90000});
  for(const p of [host,guest]) await p.waitForSelector('#lobbyModal.hidden',{state:'attached',timeout:60000});
  await guest.reload(); await guest.waitForSelector('#lobbyModal.hidden',{state:'attached',timeout:60000});
- await guest.context().close();await host.context().close();
+ // An already confirmed guest can take over after a genuine host disconnect.
+ await host.context().close();
+ await guest.waitForSelector('#roleBadge.is-host',{state:'attached',timeout:20000});
+ // Host recovery returns the active game to the lobby.
+ await guest.waitForSelector('#lobbyModal:visible',{timeout:20000});
+ assert.equal(await guest.locator('#lobbyWelcome').isVisible(),false);
+ await guest.context().close();
  // True standalone fallback from a fresh root, even without any relay connection.
  const solo=await open(1280,800);await screenshot(solo,'10-home-desktop');
  await tab(solo,'welcomeSoloBtn');await solo.waitForSelector('#roleBadge:text("SOLO")');
@@ -92,7 +118,7 @@ try {
  await screenshot(solo,'12-review-desktop');
  await tab(solo,'startGameBtn');await solo.waitForSelector('#touchOverlay:visible',{timeout:60000});
  assert.deepEqual(errors,[]);
- console.log('PASS landing isolation, host, invite form, guest name, reported network, four titles, host-only options, readiness, launch/reload, solo bots/difficulty');
+ console.log('PASS landing isolation, wrong/repeated code and expired invite retry, valid join, host-only options, readiness, launch/reload, guest promotion and solo');
 } finally {
  await browser?.close();for(const c of sockets.clients)c.terminate();sockets.close();await new Promise(r=>server.close(r));
 }

@@ -7,7 +7,7 @@ import {serve} from '../plinth/browser/run-e2e.mjs';
 const server=await serve(), rooms=new RoomManager(), sockets=new WebSocketServer({server});
 sockets.on('connection',(ws,req)=>rooms.getRoom(new URL(req.url,'http://localhost').searchParams.get('room')||'local').attach(ws));
 const origin='http://127.0.0.1:'+server.address().port;
-const url=origin+'/public/index.html?debug=1&room=crashout-real-test&relay='+encodeURIComponent(origin.replace('http:','ws:')+'/ws');
+const url=origin+'/public/index.html?debug=1&relay='+encodeURIComponent(origin.replace('http:','ws:')+'/ws');
 let browser;
 const errors=[];
 try{
@@ -16,9 +16,9 @@ try{
   await p.addInitScript(()=>{const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>setTimeout(()=>raf(cb),350);});
   p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.text().includes('Shader Error')||m.text().includes('using simplified body')||m.text().includes('street lighting unavailable'))errors.push(m.text());});return p;};
  const host=await open(),guest=await open();
- await host.goto(url);await host.waitForSelector('#roleBadge.is-host');
+ await host.goto(url);await host.click('#welcomeHostBtn');await host.waitForSelector('#roleBadge.is-host');
  await host.fill('#nameInput','Real Host');await host.click('#saveNameBtn');
- await guest.goto(url);await guest.waitForSelector('#roleBadge:text("HOST: Real Host")');
+ await guest.goto(host.url());await guest.waitForSelector('#roleBadge:text("HOST: Real Host")');
  await guest.fill('#nameInput','Real Guest');await guest.click('#saveNameBtn');
  for(const p of [host,guest]){await p.click('#stepTabBoard');await p.click('#setupModeBtn');await p.click('#stepTabGames');}
  await host.click('.game-card-option[aria-label="Crashout"]');await guest.waitForSelector('#crashoutSettings:visible');

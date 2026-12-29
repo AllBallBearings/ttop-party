@@ -54,7 +54,7 @@ async function finish(p) {
   console.log(await p.locator('.round-card').innerText());
 }
 try {
-  const host = await phone(base + '?room=crash-' + Date.now());
+  const host = await phone(base);
   await host.waitForSelector('#roleBadge.is-host');
   await start(host);
   await host.waitForTimeout(900);

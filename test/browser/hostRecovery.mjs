@@ -35,7 +35,10 @@ async function peer(name, room) {
     ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', name })));
     ws.on('message', data => {
       const msg = JSON.parse(data);
-      if (msg.type === 'welcome') resolve({ ws, ...msg });
+      if (msg.type === 'welcome') {
+        if (msg.isHost) ws.send(JSON.stringify({type:'relay_broadcast',payload:{type:'host_meta',selectedGameId:'stickman-showdown',inGame:false,bots:[],wins:{}}}));
+        resolve({ ws, ...msg });
+      }
     });
   });
 }

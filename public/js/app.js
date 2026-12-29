@@ -30,6 +30,7 @@ import {
 
 const TOKEN_KEY = 'tabletop_ar_player_token';
 const NAME_KEY = 'tabletop_ar_player_name';
+const ROOM_SESSION_KEY = 'tabletop_ar_confirmed_room';
 const BOT_DIFFICULTY_KEY = 'tabletop_ar_bot_difficulty';
 
 const els = {
@@ -142,6 +143,12 @@ let reconnectTimer;
 let replaced = false;
 let soloMode = false;
 let sessionChosen = false;
+// Fresh invites are joins, not permission to become a host. A confirmed
+// session in this tab can still reconnect or be promoted normally.
+let waitingForActiveHost = false;
+let joinTimeout;
+let sawHostMeta = false;
+let pendingJoinGame = null;
 let selfPlayerId = null;
 let roomKey = '';
 let hostId = null;
@@ -219,7 +226,7 @@ function localReadiness() {
 // Older relays already forward guest input fields and host metadata. Do not
 // require a Worker deployment to report these optional lobby statuses.
 function reportReadiness() {
-  if (!selfPlayerId || !hostId || !humanPlayers.some(p => p.id === selfPlayerId)) return;
+  if (waitingForActiveHost || !selfPlayerId || !hostId || !humanPlayers.some(p => p.id === selfPlayerId)) return;
   const readiness = localReadiness();
   const key = [selfPlayerId, hostId, readiness].join(':');
   if (lastReadinessKey === key) return;
@@ -771,7 +778,10 @@ function renderLobby() {
   const hostPlayer = combined.find((p) => p.isHost);
   const retired = hostMeta.inGame && !GAME_CATALOG.some(g=>g.id===hostMeta.selectedGameId);
 
-  if (soloMode) {
+  if (waitingForActiveHost) {
+    els.roleBadge.textContent = 'FINDING HOST';
+    els.roleBadge.classList.remove('is-host');
+  } else if (soloMode) {
     els.roleBadge.textContent = 'SOLO / OFFLINE HOST';
     els.roleBadge.classList.add('is-host');
   } else if (replaced) {
@@ -795,7 +805,7 @@ function renderLobby() {
   showWelcome(!sessionChosen);
 
   els.hostControls.classList.toggle('hidden', !host);
-  const online = Boolean(ws?.readyState === WebSocket.OPEN && selfPlayerId);
+  const online = Boolean(ws?.readyState === WebSocket.OPEN && selfPlayerId && !waitingForActiveHost);
   els.joinQrBtn.disabled = !online || !host || soloMode;
   byId('inviteActions').classList.toggle('hidden', !host || soloMode);
   byId('roomCode').textContent = roomKey || '—';
@@ -807,7 +817,7 @@ function renderLobby() {
   els.guestNotice.classList.remove('hidden');
   els.soloModeBtn.classList.toggle('hidden', soloMode);
   els.newTableBtn.classList.toggle('hidden', !relayUrl);
-  els.tableStatus.textContent = retired ? 'This game was retired. Ask the host to reload and choose another.' : soloMode ? 'Playing solo on this phone'
+  els.tableStatus.textContent = waitingForActiveHost ? 'Looking for an active host…' : retired ? 'This game was retired. Ask the host to reload and choose another.' : soloMode ? 'Playing solo on this phone'
     : replaced ? 'This session is open in another tab.'
     : !relayUrl ? 'Connect a relay or play solo.'
     : !ws ? 'Connection lost. Retrying…'
@@ -816,7 +826,8 @@ function renderLobby() {
     : host ? 'Your table is open · '+humanPlayers.filter(p=>p.connected).length+' joined'
     : hostMeta.inGame ? 'You’re a guest in this game.'
     : 'You joined the table · Waiting for host';
-  els.tableHint.textContent = soloMode ? 'Host a table to invite friends by QR.'
+  for (const [key,[tab]] of Object.entries(stepMap)) tab.disabled = waitingForActiveHost && key !== 'setup';
+  els.tableHint.textContent = waitingForActiveHost ? 'Check the invite or table code. The host must have their table open.' : soloMode ? 'Host a table to invite friends by QR.'
     : host ? 'Friends can join while you set up the game.'
     : online ? 'Your host chooses the match. You choose your own view.' : 'Check your connection, retry, or play solo.';
   if (els.setupBotRow) els.setupBotRow.classList.toggle('hidden', !host);
@@ -1105,11 +1116,16 @@ function renderInviteQr() {
 
 function disconnectRelay() {
   clearTimeout(reconnectTimer);
+  clearTimeout(joinTimeout);
   const old = ws;
   ws = null; // Ignore late messages and close events from a previous table.
   if (old && old.readyState < WebSocket.CLOSING) old.close();
   hostController.deactivate();
   hostId = selfPlayerId = null;
+}
+
+function sessionRoomKey(room) {
+  return (resolveRelayWebSocketUrl() || '')+'|'+String(room || '').toLowerCase();
 }
 
 function startFresh(solo, { room = null, shared = false, relay = null } = {}) {
@@ -1138,6 +1154,10 @@ function startFresh(solo, { room = null, shared = false, relay = null } = {}) {
   history.replaceState(null, '', url);
   disconnectRelay();
   sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(ROOM_SESSION_KEY);
+  waitingForActiveHost = Boolean(room && !solo && !shared);
+  // An explicitly hosted room may be reopened in this same tab after reload.
+  if (!waitingForActiveHost && !solo && !shared) sessionStorage.setItem(ROOM_SESSION_KEY, sessionRoomKey(url.searchParams.get('room')));
   replaced = false;
   roomKey = '';
   humanPlayers = [];
@@ -1157,13 +1177,14 @@ function startFresh(solo, { room = null, shared = false, relay = null } = {}) {
   else connectRelay();
 }
 
-function leaveToWelcome() {
-  if ((clientGame || hostMeta.inGame) && !window.confirm('Leave this match and return home?')) return;
+function leaveToWelcome({ force = false } = {}) {
+  if (!force && (clientGame || hostMeta.inGame) && !window.confirm('Leave this match and return home?')) return;
   disconnectRelay();
   const url=new URL(location.href);
   for (const key of ['room','solo','shared','crashout','style']) url.searchParams.delete(key);
   history.replaceState(null,'',url);
-  try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
+  try { sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(ROOM_SESSION_KEY); } catch {}
+  waitingForActiveHost=false; sawHostMeta=false; pendingJoinGame=null;
   sessionChosen=false; soloMode=false; replaced=false;
   humanPlayers=[]; roomKey=''; hostMeta=initialMeta(); lastReadinessKey='';
   hostController=makeHost(); rollerPreviewGameId=hostMeta.selectedGameId;
@@ -1178,7 +1199,37 @@ function leaveToWelcome() {
   setLobbyStep('setup'); renderLobby();
 }
 
+const JOIN_RETRY_TEXT = 'No active host found. Check the table code or ask your host to open their table, then try again.';
+
+function rejectFreshJoin(message = JOIN_RETRY_TEXT) {
+  // The existing cloud relay elects the first connection as host in an
+  // empty room. Never start that engine when the player selected Join.
+  const attempted = byId('joinInput').value.trim() || location.href;
+  leaveToWelcome({force:true});
+  byId('joinPanel').classList.remove('hidden');
+  byId('welcomeJoinBtn').setAttribute('aria-expanded','true');
+  byId('joinInput').value=attempted;
+  byId('joinError').textContent=message;
+  byId('joinInput').focus();
+}
+
+function confirmFreshJoin() {
+  if (!waitingForActiveHost || !sawHostMeta || !selfPlayerId ||
+      !hostId || hostId === selfPlayerId ||
+      !humanPlayers.some(p=>p.id===hostId && p.connected)) return;
+  // A connected, different host must actually publish game metadata.
+  // A stale room with a disconnected phantom host cannot satisfy this.
+  waitingForActiveHost=false;
+  clearTimeout(joinTimeout);
+  sessionStorage.setItem(ROOM_SESSION_KEY, sessionRoomKey(roomKey));
+  const game = pendingJoinGame;
+  pendingJoinGame=null;
+  if (game) handleGameStarted(game);
+}
+
 function enterSoloMode() {
+  waitingForActiveHost=false;
+
   sessionChosen = true;
   disconnectRelay();
   soloMode = true;
@@ -1202,6 +1253,7 @@ function enterSoloMode() {
 function connectRelay() {
   if (!sessionChosen) return;
   disconnectRelay();
+  sawHostMeta=false; pendingJoinGame=null;
   const baseWsUrl = resolveRelayWebSocketUrl();
   if (!baseWsUrl) {
     renderLobby();
@@ -1229,6 +1281,7 @@ function connectRelay() {
 
   socket.addEventListener('open', () => {
     if (socket !== ws) return;
+    if (waitingForActiveHost) joinTimeout=setTimeout(()=>{if(socket===ws && waitingForActiveHost) rejectFreshJoin();},12000);
     const savedToken = sessionStorage.getItem(TOKEN_KEY) || '';
     const savedName = localStorage.getItem(NAME_KEY) || '';
     if (savedName && !els.nameInput.value.trim()) els.nameInput.value = savedName;
@@ -1256,11 +1309,13 @@ function connectRelay() {
         break;
 
       case 'welcome':
+        if (waitingForActiveHost && (msg.isHost || msg.hostId===msg.playerId)) { rejectFreshJoin(); break; }
         lastReadinessKey = '';
         selfPlayerId = msg.playerId;
         roomKey = msg.roomKey || '';
         hostId = msg.hostId;
         sessionStorage.setItem(TOKEN_KEY, msg.token);
+        if (!waitingForActiveHost && roomKey) sessionStorage.setItem(ROOM_SESSION_KEY,sessionRoomKey(roomKey));
         if (isSelfHost()) {
           // The host engine is local and was stopped on disconnect. Clear
           // stale match data even on relays without host cleanup support.
@@ -1275,6 +1330,7 @@ function connectRelay() {
         break;
 
       case 'room_state':
+        if (waitingForActiveHost && msg.hostId===selfPlayerId) { rejectFreshJoin(); break; }
         roomKey = msg.roomKey || roomKey;
         hostId = msg.hostId;
         humanPlayers = msg.players || [];
@@ -1284,6 +1340,7 @@ function connectRelay() {
         } else {
           hostController.deactivate();
         }
+        confirmFreshJoin();
         const me = humanPlayers.find(p=>p.id===selfPlayerId);
         if (me && !els.nameInput.value.trim()) els.nameInput.value = me.name;
         reportReadiness();
@@ -1292,6 +1349,7 @@ function connectRelay() {
 
       case 'you_are_host':
         if (msg.hostId !== selfPlayerId) break;
+        if (waitingForActiveHost) { rejectFreshJoin(); break; }
         hostId = selfPlayerId;
         hostController.activate(humanPlayers.filter(p => p.connected));
         hostController.returnToLobby();
@@ -1303,6 +1361,8 @@ function connectRelay() {
       case 'host_meta':
         if (!isSelfHost()) {
           hostMeta = msg;
+          sawHostMeta=true;
+          confirmFreshJoin();
           // A restarted host may retain the same ID but lose its lobby state.
           // Resend once when the new host supports readiness and lacks ours.
           if (msg.participantReadiness && selfPlayerId && msg.participantReadiness[selfPlayerId] !== localReadiness()) {
@@ -1322,7 +1382,8 @@ function connectRelay() {
         break;
 
       case 'game_started':
-        if (!isSelfHost()) handleGameStarted(msg);
+        if (waitingForActiveHost) pendingJoinGame=msg;
+        else if (!isSelfHost()) handleGameStarted(msg);
         break;
 
       case 'game_state':
@@ -1330,6 +1391,7 @@ function connectRelay() {
         break;
 
       case 'returned_lobby':
+        pendingJoinGame=null;
         if (!isSelfHost() && clientGame) handleReturnedLobby();
         break;
 
@@ -1813,7 +1875,13 @@ if (surfaceScan) {
   setLobbyStep('setup');
 } else if (new URLSearchParams(location.search).has('room') || new URLSearchParams(location.search).has('shared')) {
   sessionChosen = true;
-  connectRelay();
+  const incomingRoom = new URLSearchParams(location.search).get('room');
+  if (incomingRoom !== null && !/^[a-zA-Z0-9_-]{1,32}$/.test(incomingRoom)) {
+    rejectFreshJoin('This invite has an invalid table code. Ask your host for a fresh invite.');
+  } else {
+    waitingForActiveHost = Boolean(incomingRoom && sessionStorage.getItem(ROOM_SESSION_KEY)!==sessionRoomKey(incomingRoom));
+    connectRelay();
+  }
 } else {
   renderLobby();
 }
