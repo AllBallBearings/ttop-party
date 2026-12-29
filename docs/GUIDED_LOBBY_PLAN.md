@@ -19,7 +19,7 @@ The old two-tab page mixed connection, names, QR invite, placement, game cards, 
 | --- | --- | --- |
 | Plain site URL | Host → Players → Game → Table → Play | Creates a separate random room and host config. |
 | Plain site URL | Join → paste invite link / table code | Join the specified room; no silent IP grouping. |
-| Scan host invite with phone camera | Open invite URL → Players | Direct join with preselected room; guests see host controls read-only. |
+| Scan host invite with phone camera | Open invite URL → Players | Direct join with preselected room; guests see host controls read-only. If nobody is there, the relay assigns the first connected player as host. |
 | Same-network legacy lobby | Join → expand shared-network lobby | Deliberate fallback; relay identifies public-IP group, not Wi-Fi SSID. May be empty and assign host. |
 | Solo | Play solo → Players → Game → Table → Play | Runs locally without WebSocket, optional bots or automatic AI. |
 | Camera declined/unavailable | Table → AR camera permission failure | Existing camera fallback reports 3D ready; 3D is always available explicitly. |
@@ -40,8 +40,10 @@ The old two-tab page mixed connection, names, QR invite, placement, game cards, 
 Network details: Network Information API may expose *connection type* on supporting browsers (not SSID). Safari commonly provides neither. The advisory host-entered name is shared as ordinary ephemeral host metadata, not stored in an invite URL or collected automatically. A WebSocket connection is not proof devices share Wi-Fi. Same-Wi-Fi is necessary for the local LAN host route; cloud relay invites may work between networks. No Worker deploy or added service is needed. See [Network Information API spec](https://wicg.github.io/netinfo/).
 
 ## Verification
-- `npm test` covers existing relay, game and AR suites and new catalog/network metadata tests.
+- 107 existing active relay/game/AR tests passed (6 relay, 77 games, 24 AR), plus 2 new catalog/network metadata tests passed separately. The six removed Panda tests are retired deliberately.
 - `CHROMIUM_PATH=/path/to/chromium GUIDED_SHOTS=/tmp/review node test/browser/guidedLobby.mjs` exercises the actual static app with two isolated browser contexts and a local relay.
+- Guided browser test passed: actual host and guest invite, role controls, selected Crashout and 5v5 options, 3D readiness, Pixel Hoops launch and guest reconnect; standalone solo launch and bot controls.
+- All four game constructors and UI launch paths passed using software Chromium with continuous rendering disabled (`node test/browser/gameLaunches.mjs --launch-only`). The full continuously rendered sequential smoke timed out on basketball in this software renderer; isolated basketball launch and the synthetic printed QR test (`test/browser/basketballAnchor.mjs`) passed. This is not a real-phone performance measurement.
 - Existing browser scripts now access board placement and launch through corresponding steps; game logic stays intact.
 - Actual captures in `docs/guided-lobby-review/` are browser screenshots, with synthetic test names, rooms and optional Wi-Fi label; no physical network/camera inference.
 
