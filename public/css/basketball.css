@@ -164,3 +164,48 @@ body.tabletop-basketball-active .stick-knob{width:66px;height:66px;
 body.tabletop-basketball-active .stick-dir,body.tabletop-basketball-active .left-controls .control-caption{display:none;}
 @media(max-height:430px){.basketball-extra-controls .bb-turbo{right:calc(var(--pad-r) + 172px);bottom:calc(var(--pad-b) + 6px);width:112px;}
  .basketball-camera-option{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 140px);}.bb-sub{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 140px);}}
+.arcade-star-card[hidden]{display:none;}
+
+/* Phone on its side: height is scarce, so the whole overlay becomes one slim
+   strip along the top edge — home players, score, away players — and the court
+   stays in view. */
+@media (orientation:landscape) and (max-height:500px) {
+ body.tabletop-basketball-active{--bb-strip:300px;--bb-strip-top:max(6px,env(safe-area-inset-top));}
+ body.tabletop-basketball-active:not(.play-ui-hidden) .basketball-scoreboard,
+ body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard{
+  top:var(--bb-strip-top);width:var(--bb-strip);height:34px;box-sizing:border-box;padding:2px;grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr);}
+ body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard{border-width:2px;box-shadow:0 0 0 1px #16153e,0 2px 0 #98321a;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-team{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:0 5px;min-width:0;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-match-clock ~ .bb-team{flex-direction:row-reverse;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-team-name{font-size:9px;min-width:0;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-team-points{font-size:19px;line-height:1;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-possession{top:0;right:auto;left:3px;font-size:6px;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-match-clock{grid-template-columns:auto auto;justify-content:center;align-items:center;gap:1px 5px;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-match-clock small{grid-column:1/-1;font-size:6px;line-height:1;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-match-clock strong{font-size:15px;line-height:1;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-shot-clock{font-size:0;line-height:1;}
+ body.tabletop-basketball-active .basketball-scoreboard .bb-shot-clock b{font-size:10px;padding:1px 3px;}
+ body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard .bb-team-name{font-size:7px;}
+ body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard .bb-team-points{font-size:14px;}
+ body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard .bb-match-clock strong{font-size:11px;}
+ body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard .bb-shot-clock b{font-size:7px;padding:2px;}
+ /* Two thin name-and-turbo bars either side of the score, clear of the menu. */
+ .basketball-arcade-stars{--star:min(104px,calc(50vw - var(--bb-strip)/2 - 80px));top:var(--bb-strip-top);height:34px;gap:2px 6px;
+  width:auto;grid-template-columns:var(--star) var(--bb-strip) var(--star);grid-template-rows:1fr 1fr;grid-auto-flow:dense;}
+ .arcade-star-card{grid-column:1;grid-template-columns:minmax(0,1fr) 38%;align-items:center;gap:4px;padding:0 4px;border-width:1px;box-sizing:border-box;box-shadow:none;}
+ .arcade-star-card[data-side="1"]{grid-column:3;}
+ .arcade-star-name{font-size:6.5px;line-height:1.2;}
+ .arcade-star-label{display:none;} /* heat still shows as the red card */
+ .arcade-star-meter{height:5px;}
+}
+/* Smallest phones: a tighter score, and turbo tucked under the name. */
+@media (orientation:landscape) and (max-height:500px) and (max-width:700px) {
+ body.tabletop-basketball-active{--bb-strip:284px;}
+ .arcade-star-card{grid-template-columns:minmax(0,1fr);align-content:center;gap:1px;padding:0 2px;}
+ .arcade-star-meter{height:4px;box-sizing:border-box;}
+}
+/* Upright phones: keep the scoreboard clear of the menu button beside it. */
+@media (orientation:portrait) and (max-width:560px) {
+ body.tabletop-basketball-active:not(.play-ui-hidden) .basketball-scoreboard,
+ body.tabletop-basketball-active:not(.basketball-realistic) .basketball-scoreboard{left:10px;transform:none;width:calc(100vw - 98px);}
+}

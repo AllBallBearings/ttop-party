@@ -8,7 +8,7 @@ let browser;
 const title='Trademarked Basketball League Live Jam Dos Mil Veintisiete';
 try {
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']});
- for(const [mode,teamSize,viewport] of [['realistic',5,{width:1280,height:800}],['arcade',2,{width:1280,height:800}],['realistic',2,{width:390,height:844}],['arcade',2,{width:390,height:844}]].filter(([, ,v])=>process.env.BASKETBALL_ART_ONLY==='portrait'?v.width<v.height:process.env.BASKETBALL_ART_ONLY==='landscape'?v.width>v.height:true)){
+ for(const [mode,teamSize,viewport] of [['realistic',5,{width:1280,height:800}],['arcade',2,{width:1280,height:800}],['realistic',2,{width:390,height:844}],['arcade',2,{width:390,height:844}],['arcade',2,{width:776,height:358}]].filter(([, ,v])=>process.env.BASKETBALL_ART_ONLY==='portrait'?v.width<v.height:process.env.BASKETBALL_ART_ONLY==='landscape'?v.width>v.height:true)){
   const page=await browser.newPage({viewport,deviceScaleFactor:1});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -21,6 +21,10 @@ try {
   await page.selectOption('[data-basketball-option="bigHeads"]',mode==='arcade'?'true':'false');
   await page.click('#stepTabLaunch');await page.click('#startGameBtn');await page.waitForSelector('body.tabletop-basketball-active');
   await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n;},2*teamSize,{timeout:60000});
+  // The score overlay never covers the menu, and stays a slim strip on a phone held sideways.
+  const hud=await page.evaluate(()=>{const box=q=>[...document.querySelectorAll(q)].map(e=>e.getBoundingClientRect()).filter(r=>r.width),menu=box('#hudMenuBtn')[0],parts=box('.basketball-scoreboard,.arcade-star-card');
+   return {bottom:Math.max(...parts.map(r=>r.bottom)),covered:parts.some(r=>r.left<menu.right&&menu.left<r.right&&r.top<menu.bottom&&menu.top<r.bottom)};});
+  assert.equal(hud.covered,false);if(viewport.height<500)assert.ok(hud.bottom<viewport.height*.15,'overlay reaches '+hud.bottom);
   const camera=page.locator('.basketball-camera-option');await camera.waitFor();
   assert.equal(await camera.textContent(),'TV CAM');
   const collect=()=>page.evaluate(()=>{const t=window.__tabletop.arTracker;const stats=t.retroPass?.lastSceneStats??t.renderer.info.render;return {calls:stats.calls,triangles:stats.triangles,pixelGrid:t.retroPass?[stats.width,stats.height]:null,eye:t.previewCamera.position.toArray(),light:t.gamePresentation};});
