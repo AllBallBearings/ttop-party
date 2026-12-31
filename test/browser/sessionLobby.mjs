@@ -15,7 +15,7 @@ sockets.on('connection', (ws, req) => {
 });
 const origin = 'http://127.0.0.1:' + server.address().port;
 const relay = origin.replace('http:', 'ws:') + '/ws';
-const url = origin + '/public/index.html?debug=1&room=hoops-lobby-test&relay=' + encodeURIComponent(relay);
+const url = origin + '/public/index.html?debug=1&relay=' + encodeURIComponent(relay);
 
 let browser;
 const errors = [];
@@ -46,24 +46,25 @@ try {
   }));
   const guest = await open({ width: 1100, height: 760 });
   await host.goto(url);
+  await host.click('#welcomeHostBtn');
   await host.waitForSelector('#roleBadge.is-host');
   assert.equal(await host.evaluate(() => window.__tabletop.arTracker.cameraStarted), false);
   await host.fill('#nameInput', 'Host Tester');
   await host.click('#saveNameBtn');
   await host.click('#joinQrBtn');
   const invite = await host.textContent('#joinUrlText');
-  assert.equal(new URL(invite).searchParams.get('room'), 'hoops-lobby-test');
+  assert.equal(new URL(invite).searchParams.get('room'), new URL(host.url()).searchParams.get('room'));
   await host.click('#closeJoinQrBtn');
   await guest.goto(invite);
   await guest.waitForSelector('#roleBadge:text("HOST: Host Tester")');
   await guest.fill('#nameInput', 'Guest Tester');
   await guest.click('#saveNameBtn');
   await host.waitForSelector('.roster-item:has-text("Guest Tester")');
-  await host.click('#setupModeBtn');
-  await guest.click('#setupModeBtn');
-  await host.waitForSelector('.roster-item:has-text("Guest Tester"):has-text("3D VIEW")');
-  await host.click('#nextToGamesBtn');
-  await guest.click('#nextToGamesBtn');
+  await host.click('#stepTabBoard'); await host.click('#setupModeBtn');
+  await guest.click('#stepTabBoard'); await guest.click('#setupModeBtn');
+  await host.waitForSelector('.roster-item:has-text("Guest Tester"):has-text("3D VIEW")',{state:'attached'});
+  await host.click('#stepTabGames');
+  await guest.click('#stepTabGames');
   assert.equal(await guest.isDisabled('#startGameBtn'), true);
   assert.equal(await guest.locator('.game-card-option:not(:disabled)').count(), 0);
   await host.click('.game-card-option[aria-label="Trademarked Basketball League Live Jam Dos Mil Veintisiete"]');
@@ -75,6 +76,7 @@ try {
   await host.selectOption(select('presentation'), 'realistic');
   await host.selectOption(select('bigHeads'), 'true');
   await host.selectOption(select('teamA'), 'spectres');
+  await host.click('#lineupDetails summary'); await guest.click('#lineupDetails summary');
   await host.selectOption('[data-lineup="lineupA"][data-slot="0"]', '5');
   await guest.waitForFunction(() => document.querySelector('[data-basketball-option=teamSize]').value === '5'
     && document.querySelector('[data-basketball-option=teamA]').value === 'spectres'
@@ -82,7 +84,7 @@ try {
     && document.querySelector('[data-lineup=lineupA][data-slot="0"]').value === '5');
   assert.equal(await guest.inputValue(select('rules')), 'simulation');
   assert.equal(await guest.inputValue(select('presentation')), 'realistic');
-  await host.click('#stepTabSetup'); await guest.click('#stepTabSetup');
+  await host.click('#stepTabBoard'); await guest.click('#stepTabBoard');
   await host.locator('#scaleSlider').evaluate(el=>{el.value='1.3';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await guest.waitForFunction(()=>document.querySelector('#scaleSlider').value==='1.3');
   assert.equal(await guest.isDisabled('#scaleSlider'),true);
@@ -92,7 +94,7 @@ try {
     await host.screenshot({ path: process.env.LOBBY_SHOTS + '/game-setup-mobile.png' });
     await guest.screenshot({ path: process.env.LOBBY_SHOTS + '/game-setup-desktop.png' });
   }
-  await host.click('#startGameBtn');
+  await host.click('#stepTabLaunch');await host.click('#startGameBtn');
   await host.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden', { state: 'attached' });
   await guest.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden', { state: 'attached' });
   await host.waitForSelector('#shootBtn:visible');
@@ -126,7 +128,7 @@ try {
   // Rematch uses same configured lineups/settings and starts clock anew.
   const timeBefore = snapshot?.roundTime;
   await host.click('#stepTabGames');
-  await host.click('#startGameBtn');
+  await host.click('#stepTabLaunch');await host.click('#startGameBtn');
   await wait(() => snapshot?.roundTime < timeBefore);
   assert.equal(snapshot.players.length,10);
   assert.deepEqual(errors, []);

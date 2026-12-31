@@ -24,7 +24,7 @@ try{
   await page.selectOption('[data-basketball-option="presentation"]',mode);
   await page.selectOption('[data-basketball-option="bigHeads"]','false');
   await page.selectOption('[data-basketball-option="rules"]','arcade');
-  await page.click('#startGameBtn');await page.waitForSelector('body.tabletop-basketball-active');
+  await page.click('#stepTabLaunch');await page.click('#startGameBtn');await page.waitForSelector('body.tabletop-basketball-active');
   await page.waitForFunction(()=>{let n=0;const t=window.__tabletop;t.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)n++});return n>=4;},null,{timeout:60000});
   // Wait for retarget and audio data to finish loading when available in this build.
   await page.waitForTimeout(1800);

@@ -4,7 +4,6 @@ import { normalizeCrashoutPresentation } from './shared/crashoutPresentation.js'
 import { CrashoutEngine } from './shared/crashoutEngine.js';
 import { StickmanShowdownEngine } from './shared/stickmanShowdownEngine.js';
 import { PixelHoopsEngine, normalizeBotDifficulty } from './shared/pixelHoopsEngine.js';
-import { PandaRamenEngine } from './shared/pandaRamenEngine.js';
 import { getGameDefinition } from './shared/gameCatalog.js';
 
 const BOT_COLORS = [
@@ -44,6 +43,7 @@ export class HostController {
     this.basketballOptions = normalizeBasketballOptions();
     this.crashoutPresentation = normalizeCrashoutPresentation();
     this.participantReadiness = {};
+    this.hostNetworkName = '';
   }
 
   activate(humanPlayers) {
@@ -121,6 +121,12 @@ export class HostController {
     if (this.activeEngine) return;
     this.basketballOptions = normalizeBasketballOptions({ ...this.basketballOptions, ...options });
     if (this.active) this._broadcastHostMeta();
+  }
+
+  setHostNetworkName(name) {
+    if (!this.active) return;
+    this.hostNetworkName = String(name || '').trim().slice(0, 32);
+    this._broadcastHostMeta();
   }
 
   setParticipantReadiness(playerId, readiness) {
@@ -210,8 +216,6 @@ export class HostController {
       this.activeEngine = new TabletopBasketballEngine(roster, callbacks, Math.random, { ...this.basketballOptions, botDifficulty: this.botDifficulty });
     } else if (def.id === 'pixel-hoops') {
       this.activeEngine = new PixelHoopsEngine(this._hoopsLineup(roster), callbacks, Math.random, { botDifficulty: this.botDifficulty });
-    } else if (def.id === 'panda-ramen') {
-      this.activeEngine = new PandaRamenEngine(roster, callbacks, Math.random, { botDifficulty: this.botDifficulty });
     } else {
       this.activeEngine = new StickmanShowdownEngine(roster, callbacks);
     }
@@ -303,6 +307,7 @@ export class HostController {
       basketballOptions: this.basketballOptions,
       crashoutPresentation: this.crashoutPresentation,
       participantReadiness: this.participantReadiness,
+      hostNetworkName: this.hostNetworkName,
       tableScale: this.getBoardScale?.() ?? 1,
       inGame: Boolean(this.activeEngine),
       bots: this.bots,

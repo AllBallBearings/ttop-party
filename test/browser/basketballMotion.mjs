@@ -15,7 +15,7 @@ try{
   await page.selectOption('[data-basketball-option="presentation"]',presentation);
   await page.selectOption('[data-basketball-option="teamSize"]',String(size));
   await page.selectOption('[data-basketball-option="bigHeads"]','false');
-  await page.click('#startGameBtn');
+  await page.click('#stepTabLaunch');await page.click('#startGameBtn');
   await page.waitForSelector('body.tabletop-basketball-active #lobbyModal.hidden',{state:'attached'});
   await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.isSkinnedMesh)count++});return count===n;},size*2,{timeout:30000});
   if(!blocked)await page.waitForFunction(n=>{let count=0;window.__tabletop.arTracker.boardRoot.traverse(o=>{if(o.userData.recordedMotion?.poseCount>5)count++});return count===n},size*2,{timeout:30000});

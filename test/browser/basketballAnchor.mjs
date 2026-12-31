@@ -32,7 +32,7 @@ try {
   page.on('pageerror', err => errors.push(err.message));
   await page.goto(origin + '/public/index.html?solo=1&debug=1');
   await page.waitForSelector('#roleBadge.is-host');
-  await page.click('#stepTabSetup');
+  await page.click('#stepTabBoard');
   assert.equal(await page.evaluate(() => window.__tabletop.arTracker.cameraStarted), false);
   await page.click('#scanBoardBtn');
   await page.waitForFunction(() => window.__tabletop.arTracker.anchorSource === 'marker', null, { timeout: 45000 });
@@ -44,9 +44,9 @@ try {
     return { source: t.anchorSource, locked: t.locked, mode: t.mode };
   });
   assert.deepEqual(before, { source: 'marker', locked: true, mode: 'ar' });
-  await page.click('#nextToGamesBtn');
+  await page.click('#stepTabGames');
   await page.click('.game-card-option[aria-label="Trademarked Basketball League Live Jam Dos Mil Veintisiete"]');
-  await page.click('#startGameBtn');
+  await page.click('#stepTabLaunch');await page.click('#startGameBtn');
   await page.waitForSelector('body.tabletop-basketball-active #touchOverlay:visible');
   const after = await page.evaluate(() => {
     const t = window.__tabletop.arTracker;

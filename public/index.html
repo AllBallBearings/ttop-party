@@ -70,13 +70,14 @@
     </div>
     <button id="anchorCameraBtn" class="primary-btn hidden" type="button">Enable camera</button>
     <button id="promptMotionBtn" class="primary-btn hidden" type="button">Tap to Enable 360° Motion</button>
-    <a href="./anchor.html" target="_blank" class="anchor-link">Open Printable QR Anchor</a>
+    <a href="./anchor.html" target="_blank" rel="noopener" class="anchor-link">Open Printable QR Anchor</a>
+    <button id="returnSetupBtn" class="secondary-btn hidden" type="button">Back to table setup</button>
   </div>
 
   <!-- Confirmation bar right after placing or moving the AR board -->
   <div id="placeConfirmBar" class="place-confirm-bar hidden">
     <div class="place-confirm-card">
-      <div id="placeConfirmText" class="place-confirm-text">Board placed! Tap elsewhere to adjust, or tap Start Game.</div>
+      <div id="placeConfirmText" class="place-confirm-text">Board placed! Adjust if needed, then confirm.</div>
       <label id="citySize" class="hidden" for="cityScale">City size <span id="citySpan">≈ 75 cm</span>
         <input type="range" id="cityScale" min="0.5" max="1.8" step="0.1" value="1" aria-label="Crashout city scale">
       </label>
@@ -147,49 +148,58 @@
         </div>
       </header>
 
-      <nav class="lobby-stepper" aria-label="Setup steps">
-        <button id="stepTabSetup" class="step-tab active" type="button" aria-pressed="true"><span class="step-num">1</span><span>Session &amp; Table</span></button>
-        <span class="step-arrow" aria-hidden="true">→</span>
-        <button id="stepTabGames" class="step-tab" type="button" aria-pressed="false"><span class="step-num">2</span><span>Game Setup</span></button>
+      <section id="lobbyWelcome" class="welcome-screen hidden" aria-label="Choose how to play">
+        <div class="welcome-hero">
+          <span class="lobby-kicker">LOCAL MULTIPLAYER · AR + 3D</span>
+          <h2>Bring the game to your table.</h2>
+          <p>One phone hosts. Everyone joins, chooses their view and plays together.</p>
+          <div class="welcome-actions">
+            <button id="welcomeHostBtn" class="primary-btn" type="button"><strong>Host a game</strong><span>Create a table and invite friends</span><b aria-hidden="true">→</b></button>
+            <button id="welcomeSoloBtn" class="secondary-btn" type="button"><strong>Play solo</strong><span>Practice offline with bots or AI</span><b aria-hidden="true">→</b></button>
+            <button id="welcomeJoinBtn" class="secondary-btn" type="button" aria-expanded="false" aria-controls="joinPanel"><strong>Join a game</strong><span>Scan the host's invite QR or enter a link</span><b aria-hidden="true">→</b></button>
+          </div>
+        </div>
+        <section id="joinPanel" class="setup-panel hidden" aria-label="Join a table">
+          <h3>Join someone’s table</h3>
+          <p class="panel-hint">Open your phone’s camera and scan the host’s invite QR. Already have a link? Paste it below, or ask the host for the table code.</p>
+          <form id="joinForm" class="join-form"><label for="joinInput" class="field-label">Invite link or table code</label><input id="joinInput" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste invite or enter code" required><button class="primary-btn full" type="submit">Join table →</button><p id="joinError" role="alert" class="join-error"></p></form>
+          <details class="advanced-panel"><summary>Shared-network lobby (legacy)</summary><p class="panel-hint">This uses the relay's shared-network lobby, which may be empty or shared with others. It cannot find private tables. Use a direct invite when possible.</p><button id="nearbyBtn" class="secondary-btn full" type="button">Open shared lobby</button></details>
+        </section>
+        <div class="wifi-welcome"><span class="network-icon" aria-hidden="true">◎</span><div><strong>Playing together?</strong><p>Same Wi-Fi recommended. Cloud invites can also work across networks.</p></div></div>
+        <div id="welcomeGames" class="welcome-games"><span class="section-label">4 GAMES · READY TO PLAY</span><div class="game-preview-strip" aria-label="Available games"><span>Stickman Showdown</span><span>Crashout</span><span>Pixel Hoops</span><span>Basketball Live Jam</span></div></div>
+      </section>
+      <div id="guidedLobby">
+      <nav class="lobby-stepper" aria-label="Setup progress">
+        <button id="stepTabSetup" class="step-tab active" type="button" aria-current="step"><span class="step-num">1</span><span>Players</span></button>
+        <button id="stepTabGames" class="step-tab" type="button"><span class="step-num">2</span><span>Game</span></button>
+        <button id="stepTabBoard" class="step-tab" type="button"><span class="step-num">3</span><span>Table</span></button>
+        <button id="stepTabLaunch" class="step-tab" type="button"><span class="step-num">4</span><span>Play</span></button>
       </nav>
-
-      <div id="relayBanner" class="relay-banner hidden">
-        <div class="relay-banner-text"><strong>Connection settings</strong> · Connect a cloud relay for friends, or play offline.</div>
-        <div class="relay-row"><input id="relayInput" type="url" placeholder="wss://your-relay.workers.dev/ws" aria-label="Cloud relay URL"/><button id="saveRelayBtn" class="secondary-btn small" type="button">Connect</button></div>
-      </div>
       <div id="guestNotice" class="guest-notice">
-        <div><strong id="tableStatus" role="status"></strong><p id="tableHint">Share the invite QR to bring friends to this session.</p></div>
-        <div class="table-actions"><button id="newTableBtn" class="secondary-btn" type="button">Host new table</button><button id="soloModeBtn" class="secondary-btn" type="button">Play solo</button></div>
+        <div><strong id="tableStatus" role="status"></strong><p id="tableHint"></p><p id="networkCompact" class="network-compact"></p></div>
+        <details class="session-menu"><summary>Session options</summary><div class="table-actions"><button id="newTableBtn" class="secondary-btn" type="button">Host new table</button><button id="soloModeBtn" class="secondary-btn" type="button">Play solo</button><button id="leaveTableBtn" class="secondary-btn" type="button">Leave / home</button></div></details>
       </div>
-
-      <section id="lobbyStepSetup" class="lobby-step" aria-label="Session and Table">
-        <div class="lobby-heading"><span class="lobby-kicker">01 / THE TABLE</span><h2>Get everyone together.</h2><p>Join with your name, invite friends, then align each phone with the same physical table.</p></div>
-        <div class="lobby-body">
+      <section id="lobbyStepSetup" class="lobby-step" aria-label="Players">
+        <div class="lobby-heading"><span class="lobby-kicker">STEP 1 OF 4 · PLAYERS</span><h2 id="playersHeading">Get everyone together.</h2><p id="playersHelp">Give yourself a name and invite your group. Friends can join while you configure the game.</p></div>
+        <div class="lobby-body people-grid">
           <section class="lobby-col setup-panel">
-            <div class="panel-head"><div><span class="section-label">SESSION</span><h3>Players</h3></div><button id="joinQrBtn" class="secondary-btn small accent-outline" type="button">Invite QR</button></div>
-            <label class="field-label" for="nameInput">Your display name</label>
-            <div class="name-row"><input id="nameInput" type="text" maxlength="14" placeholder="Enter your name" autocomplete="nickname"/><button id="saveNameBtn" class="primary-btn small" type="button">Save</button></div>
-            <p class="panel-hint">The invite QR connects friends to the same session. They enter their own names here.</p>
-            <div id="rosterList" class="roster-list" aria-label="Table participants"></div>
+            <div class="panel-head"><div><span class="section-label">YOUR IDENTITY</span><h3>Your name</h3></div></div>
+            <label class="field-label" for="nameInput">Display name</label>
+            <div class="name-row"><input id="nameInput" type="text" maxlength="14" placeholder="Enter your name" autocomplete="nickname"/><button id="saveNameBtn" class="secondary-btn small" type="button">Save</button></div>
+            <div id="inviteActions" class="invite-actions hidden"><h3>Invite friends</h3><p class="panel-hint">They scan this QR with their phone’s camera or open your link. This is not the printed tabletop anchor.</p><button id="joinQrBtn" class="primary-btn full" type="button">Show invite QR / link</button><p class="panel-hint">Table code <code id="roomCode">—</code></p></div>
+            <div id="networkPanel" class="network-panel"><h3>Network</h3><div class="network-state" id="networkStatus" role="status">Checking connection…</div><p class="panel-hint" id="networkHint">For local play, compare Wi-Fi names in your phone’s Settings. Web browsers cannot read the network name automatically.</p>
+            <details id="hostNetworkEditor" class="advanced-panel hidden"><summary>Share Wi-Fi name (optional)</summary><label class="field-label" for="hostNetworkInput">Host’s Wi-Fi name (optional)</label><div class="name-row"><input id="hostNetworkInput" maxlength="32" placeholder="Enter name from Settings" autocomplete="off"><button id="saveNetworkBtn" class="secondary-btn small" type="button">Share</button></div><p class="panel-hint">Shown to players in this table. Never enter a password.</p></details>
+            <p id="guestNetworkName" class="network-name hidden"></p></div>
           </section>
-          <section class="lobby-col setup-panel">
-            <div class="panel-head"><div><span class="section-label">PHYSICAL TABLE</span><h3>Board placement</h3></div><span class="mini-marker" aria-hidden="true">▦</span></div>
-            <p class="panel-hint">Scan the <strong>printed tabletop anchor</strong> to align your view with everyone else, or use a regular 3D view.</p>
-            <div class="setup-board-status"><span id="setupBoardDot" class="status-dot searching"></span><span id="setupBoardText">Camera is off. Place your board when ready.</span></div>
-            <div class="setup-board-actions">
-              <button id="scanBoardBtn" class="primary-btn full" type="button">Scan anchor / Place board</button>
-              <div class="setup-sub-actions"><button id="setupModeBtn" class="secondary-btn small" type="button">3D View</button><a href="./anchor.html" target="_blank" rel="noopener" class="secondary-btn small">Print tabletop QR</a></div>
-            </div>
-            <div class="scale-row"><label for="scaleSlider">Board scale <strong id="scaleVal">1.0x</strong></label><input id="scaleSlider" type="range" min="0.5" max="1.8" step="0.1" value="1.0"/></div>
-            <a class="panel-link" href="./crashout.html">Crashout no-print table test ↗</a>
+          <section class="lobby-col setup-panel"><div class="panel-head"><div><span class="section-label">AT THE TABLE</span><h3>Players <span id="rosterCount" class="count-pill">0</span></h3></div></div>
+            <div id="rosterList" class="roster-list" aria-label="Table participants"></div><p class="panel-hint" id="rosterHint">The host can configure game options before everyone is ready.</p>
           </section>
         </div>
-        <div class="step-footer"><div id="setupReadyNote" class="setup-ready-note">Host can configure the game while friends join and place their boards.</div><button id="nextToGamesBtn" class="primary-btn step-cta" type="button">Game setup →</button></div>
+        <div class="step-footer"><button id="homeFromSetupBtn" class="secondary-btn" type="button">← Home</button><button id="nextToGamesBtn" class="primary-btn step-cta" type="button">Continue to game →</button></div>
       </section>
-
-      <section id="lobbyStepGames" class="lobby-step hidden" aria-label="Game Setup">
-        <div class="games-readiness-bar"><button id="backToSetupBtn" class="secondary-btn small" type="button">← Session &amp; Table</button><div class="readiness-chips"><span id="gamesBoardChip" class="ready-chip">Board: Pending</span><span id="gamesPlayerChip" class="ready-chip">1 Player</span></div></div>
-        <div class="lobby-heading"><span class="lobby-kicker">02 / THE GAME</span><h2>Pick your next rivalry.</h2><p id="gameSelectionHint">Choose a game, set up the match, then start when your group is ready.</p></div>
+      <section id="lobbyStepGames" class="lobby-step hidden" aria-label="Choose game and rules">
+        <div class="lobby-heading"><span class="lobby-kicker">STEP 2 OF 4 · GAME</span><h2 id="gameHeading">Choose the game.</h2><p id="gameSelectionHint">Pick a game and configure the match.</p></div>
+        <div class="games-readiness-bar"><div class="readiness-chips"><span id="gamesPlayerChip" class="ready-chip">1 Player</span><span id="gamesBoardChip" class="ready-chip">Table not placed</span></div></div>
         <div id="gameRollerMount" class="game-roller-mount"></div>
         <div class="match-setup-panel">
           <div class="panel-head"><div><span class="section-label">MATCH SETUP</span><h3 id="selectedGameHeading">Game settings</h3></div></div>
@@ -216,16 +226,41 @@
               <label>Match time<select data-basketball-option="duration"><option value="120">2 min</option><option value="180">3 min</option><option value="300">5 min</option><option value="600">10 min</option></select></label>
               <label>Score limit<select data-basketball-option="scoreLimit"><option value="11">11</option><option value="21">21</option><option value="50">50</option></select></label>
             </div>
-            <div id="basketballLineups" class="lineup-grid"></div>
+            <details id="lineupDetails" class="advanced-panel"><summary>Customize starting lineups</summary><div id="basketballLineups" class="lineup-grid"></div></details>
             <div class="basketball-volume">
               <label for="basketballVolume" class="field-label">Effects volume (this phone) <strong id="basketballVolumeLabel">72%</strong></label>
               <input id="basketballVolume" type="range" min="0" max="100" step="1" value="72" aria-label="Basketball effects volume"/>
             </div>
           </div>
         </div>
-        <div id="hostControls" class="host-controls hidden"><button id="startGameBtn" class="primary-btn full start-match-btn" type="button">Start Match</button><p id="launchNote" class="panel-hint"></p></div>
-        <div id="guestLaunchHint" class="guest-launch-hint hidden" role="status">Your host will start the match. You can place your board in Session &amp; Table while you wait.</div>
+        <div class="step-footer"><button id="backToSetupBtn" class="secondary-btn" type="button">← Players</button><button id="nextToBoardBtn" class="primary-btn step-cta" type="button">Continue to table →</button></div>
       </section>
+      <section id="lobbyStepBoard" class="lobby-step hidden" aria-label="Table placement">
+        <div class="lobby-heading"><span class="lobby-kicker">STEP 3 OF 4 · TABLE</span><h2>Set your view.</h2><p>Choose AR or 3D on this device. AR players scan the same printed tabletop marker.</p></div>
+        <div class="lobby-body view-grid">
+          <section class="setup-panel mode-panel">
+            <div class="mode-illustration ar-illustration" aria-hidden="true"><svg viewBox="0 0 160 78"><path d="M14 57 80 29 146 57 80 76Z" fill="#263e4e" stroke="#71aec4"/><path d="M48 51 80 38 112 51 80 64Z" fill="#eaf3e9"/><path d="M70 48h7v7h-7zm10-4h7v7h-7zm6 10h7v7h-7z" fill="#172b38"/><rect x="63" y="5" width="34" height="49" rx="6" fill="#142532" stroke="#b7dfed" stroke-width="2"/><path d="M71 16h18v24H71z" fill="#b8e6cc" opacity=".5"/><path d="M72 22h5v5h-5zm10 0h5v5h-5zm-10 9h5v5h-5z" fill="#121c2b"/></svg></div>
+            <h3>AR camera</h3><p class="panel-hint" id="arPlacementHint">Use the printed marker for shared placement.</p>
+            <button id="scanBoardBtn" class="primary-btn full" type="button">Scan tabletop anchor</button>
+            <a href="./anchor.html" target="_blank" rel="noopener" class="secondary-btn full">Print anchor</a>
+          </section>
+          <section class="setup-panel mode-panel">
+            <div class="mode-illustration" aria-hidden="true"><svg viewBox="0 0 160 78"><path d="M17 51 80 20 143 51 80 76Z" fill="#263e4e" stroke="#71aec4"/><path d="M37 49 80 27 123 49 80 70Z" fill="#55916d"/><path d="M55 41 98 62M80 27 80 70M37 49 123 49" stroke="#d6e9d8" fill="none"/><rect x="58" y="15" width="15" height="22" fill="#e69e63"/><rect x="84" y="29" width="15" height="22" fill="#8faede"/></svg></div>
+            <h3>3D view</h3><p class="panel-hint">No camera or printed marker needed.</p>
+            <button id="setupModeBtn" class="secondary-btn full" type="button">Use 3D view</button>
+          </section>
+        </div>
+        <section class="setup-panel board-summary"><div class="setup-board-status"><span id="setupBoardDot" class="status-dot searching"></span><span id="setupBoardText">Choose a viewing mode.</span></div><div class="scale-row"><label for="scaleSlider">Board scale <strong id="scaleVal">1.0×</strong></label><input id="scaleSlider" type="range" min="0.5" max="1.8" step="0.1" value="1.0"/></div><p id="setupReadyNote" class="panel-hint"></p><a class="panel-link hidden" id="surfaceTestLink" href="./crashout.html">Crashout no-print tabletop test ↗</a></section>
+        <div class="step-footer"><button id="backToGamesBtn" class="secondary-btn" type="button">← Game</button><button id="nextToLaunchBtn" class="primary-btn step-cta" type="button">Review &amp; play →</button></div>
+      </section>
+      <section id="lobbyStepLaunch" class="lobby-step hidden" aria-label="Review and play">
+        <div class="lobby-heading"><span class="lobby-kicker">STEP 4 OF 4 · PLAY</span><h2 id="launchHeading">Ready to play?</h2><p id="launchHeadingHelp">Review the setup and start when everyone is ready.</p></div>
+        <section class="setup-panel review-panel"><span class="section-label">MATCH SUMMARY</span><h3 id="reviewGame"></h3><p id="reviewRules" class="panel-hint"></p><dl class="review-list"><div><dt>Players</dt><dd id="reviewPlayers"></dd></div><div><dt>Your view</dt><dd id="reviewBoard"></dd></div><div><dt>Group readiness</dt><dd id="reviewReadiness"></dd></div></dl><ul id="reviewRoster" class="review-roster"></ul></section>
+        <p id="launchNote" class="panel-hint"></p>
+        <div class="step-footer review-footer"><button id="backToBoardBtn" class="secondary-btn" type="button">← Table</button><div id="hostControls" class="host-controls hidden"><button id="startGameBtn" class="primary-btn full start-match-btn" type="button">Start match</button></div><div id="guestLaunchHint" class="guest-launch-hint hidden" role="status">Waiting for host</div></div>
+      </section>
+      </div>
+      <details id="relayBanner" class="relay-banner advanced-panel"><summary>Advanced connection settings</summary><p class="panel-hint">Normally the default relay works. Change it only if your host uses another relay. Offline solo does not require one.</p><div class="relay-row"><input id="relayInput" type="url" placeholder="wss://your-relay.workers.dev/ws" aria-label="Cloud relay URL"/><button id="saveRelayBtn" class="secondary-btn small" type="button">Connect</button></div></details>
     </main>
   </div>
 
@@ -233,7 +268,7 @@
   <div id="joinQrModal" class="modal-backdrop hidden">
     <div class="qr-invite-card">
       <h3>Invite friends to this session</h3>
-      <p>Scan this invite with another phone to join. Use the separate printed tabletop QR to align the game in AR.</p>
+      <p>Scan this invite with another phone’s camera or send the link. Use the separate printed tabletop QR to align the game in AR.</p>
       <div id="joinQrBox" class="join-qr-box"></div>
       <code id="joinUrlText" class="join-url"></code>
       <button id="copyJoinUrlBtn" class="secondary-btn full" type="button">Copy invite link</button>

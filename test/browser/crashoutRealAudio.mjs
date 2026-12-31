@@ -22,8 +22,8 @@ try{
      return play.call(this,buffer,...args);
    };
  });
- await page.click('#stepTabSetup');await page.click('#setupModeBtn');await page.click('#nextToGamesBtn');
- await page.click('.game-card-option[aria-label="Crashout"]');await page.check('input[name="crashout-style"][value="realistic"]');await page.click('#startGameBtn');
+ await page.click('#stepTabBoard');await page.click('#setupModeBtn');await page.click('#stepTabGames');
+ await page.click('.game-card-option[aria-label="Crashout"]');await page.check('input[name="crashout-style"][value="realistic"]');await page.click('#stepTabLaunch');await page.click('#startGameBtn');
  await page.waitForSelector('[data-crashout=ready]');
  await page.click('#shootBtn');
  await page.waitForFunction(()=>window.audioProbe.mix?.recordedBank&&window.audioProbe.hits.includes('city'),null,{timeout:30000});

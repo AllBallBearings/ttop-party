@@ -40,7 +40,7 @@ const fixture = async (initial) => {
         return frame;
       };` });
   });
-  const query = scan ? 'crashout=surface' : 'room=ipad';
+  const query = scan ? 'crashout=surface' : '';
   await page.goto('http://127.0.0.1:' + server.address().port + '/public/index.html?' + query + '&debug');
   await page.waitForFunction(() => window.__tabletop?.arTracker.engine.state === 'running');
   await page.addStyleTag({ content: 'pre {display:none!important}' });
@@ -107,8 +107,9 @@ const fixture = async (initial) => {
   }, { angle, xs, motion });
   const measure = () => page.evaluate(() => window.measure());
   if (!scan) {
+    await page.tap('#welcomeHostBtn');
     await page.waitForSelector('#roleBadge.is-host');
-    await page.tap('#stepTabSetup');
+    await page.tap('#stepTabBoard');
     await page.waitForTimeout(400);
     await page.tap('#scanBoardBtn');
     await page.waitForSelector('#lobbyModal.hidden', { state: 'attached' });
@@ -133,9 +134,10 @@ const fixture = async (initial) => {
     await page.tap('#stepTabGames');
     await page.waitForTimeout(400);
     await page.tap('.roller-dot[aria-label="Crashout"]');
-    await page.waitForSelector('#startGameBtn:text("Start Crashout")');
+    await page.tap('#stepTabLaunch');
+    await page.waitForSelector('#startGameBtn[aria-label="Start Crashout"]');
     await page.waitForTimeout(400);
-    await page.tap('#startGameBtn');
+    await page.tap('#stepTabLaunch');await page.tap('#startGameBtn');
   }
   await page.waitForSelector('#shootBtn:visible');
   await frames(initial, [0]);

@@ -35,7 +35,10 @@ async function peer(name, room) {
     ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', name })));
     ws.on('message', data => {
       const msg = JSON.parse(data);
-      if (msg.type === 'welcome') resolve({ ws, ...msg });
+      if (msg.type === 'welcome') {
+        if (msg.isHost) ws.send(JSON.stringify({type:'relay_broadcast',payload:{type:'host_meta',selectedGameId:'stickman-showdown',inGame:false,bots:[],wins:{}}}));
+        resolve({ ws, ...msg });
+      }
     });
   });
 }
@@ -76,11 +79,12 @@ try {
       throw new DOMException('No test camera', 'NotAllowedError');
     };
   });
-  await page.goto(home);
+  await page.goto(home + '&shared=1');
   await page.addStyleTag({ content: 'pre { display: none !important }' });
   await visible('#roleBadge:text("HOST: Dad")');
   if (!safari) {
     // Camera is intentionally off until a user requests placement.
+    await tap('#stepTabBoard');
     await tap('#scanBoardBtn');
     await page.waitForFunction(() => window.__tabletop.arTracker.anchorSource === 'marker', null, { timeout: 45000 });
     await visible('#confirmPlayBtn');
@@ -89,12 +93,15 @@ try {
   }
   await tap('#stepTabGames');
   await visible('#gamesPlayerChip:text("2 Players")');
+  await tap('.session-menu summary');
   await visible('#newTableBtn');
   await shot('guest');
   assert.equal(await page.isDisabled('#startGameBtn'), true);
   assert.ok(await page.locator('.game-roller.readonly').count());
-  await tap('#newTableBtn');
+  if(!(await page.isVisible('#newTableBtn'))) await tap('.session-menu summary');
+    await tap('#newTableBtn');
   await visible('#roleBadge.is-host');
+  await tap('#stepTabGames');
   await visible('#gamesPlayerChip:text("1 Player")');
   const room = new URL(page.url()).searchParams.get('room');
   assert.match(room, /^[a-f0-9]{32}$/);
@@ -103,7 +110,8 @@ try {
     return t.anchor === window.originalAnchor && t.locked && t.anchorSource === 'marker';
   }));
   await tap('.roller-dot[aria-label="Crashout"]');
-  await visible('#startGameBtn:text("Start Crashout")');
+  await tap('#stepTabLaunch');
+  await visible('#startGameBtn[aria-label="Start Crashout"]');
   await page.waitForTimeout(700);
   await shot('host');
   await tap('#stepTabSetup');
@@ -119,19 +127,23 @@ try {
   assert.equal((await peer('Guest')).hostId, dad.playerId);
   await tap('#stepTabGames');
   await visible('#gamesPlayerChip:text("2 Players")');
+  await tap('#stepTabLaunch');
   await tap('#startGameBtn');
   await visible('[data-crashout=ready]');
   console.log(browserName, 'fresh host, independent original host, invite and Crashout start passed');
-  await page.goto(home);
+  await page.goto(home + '&shared=1');
   await visible('#roleBadge:text("HOST: Dad")');
   await tap('#stepTabGames');
+  if(!(await page.isVisible('#soloModeBtn'))) await tap('.session-menu summary');
   await tap('#soloModeBtn');
   await visible('#roleBadge:text("SOLO")');
+  await tap('#stepTabGames');
   await visible('#gamesPlayerChip:text("1 Player")');
   await page.waitForTimeout(1800);
   assert.equal(new URL(page.url()).searchParams.get('solo'), '1');
   await tap('.roller-dot[aria-label="Crashout"]');
-  await visible('#startGameBtn:text("Start Crashout")');
+  await tap('#stepTabLaunch');
+  await visible('#startGameBtn[aria-label="Start Crashout"]');
   await tap('#startGameBtn');
   await page.waitForFunction(() => document.body.dataset.crashout === 'ready');
   if (safari) {
@@ -139,13 +151,15 @@ try {
     await tap('#menuBtn');
     const solo = page.url();
     page.once('dialog', dialog => dialog.dismiss());
+    if(!(await page.isVisible('#newTableBtn'))) await tap('.session-menu summary');
     await tap('#newTableBtn');
     assert.equal(page.url(), solo);
     await visible('#closeLobbyBtn');
   }
   await page.reload();
   await visible('#roleBadge:text("SOLO")');
-  await tap('#newTableBtn');
+  if(!(await page.isVisible('#newTableBtn'))) await tap('.session-menu summary');
+    await tap('#newTableBtn');
   await visible('#roleBadge:text("YOU ARE HOST")');
   assert.notEqual(new URL(page.url()).searchParams.get('room'), room);
   console.log(browserName, 'solo, reload and return to hosting passed');
@@ -156,14 +170,16 @@ try {
   departing.ws.close();
   await visible('#tableStatus:text("reconnect")');
   await visible('#roleBadge.is-host');
+  await tap('#stepTabLaunch');
   await visible('#startGameBtn:enabled');
   let attempts = 0;
   await page.routeWebSocket('**/offline', async socket => {
     attempts++;
     await socket.close();
   });
-  await page.goto(origin + '/public/index.html?relay=' + encodeURIComponent(origin.replace('http:', 'ws:') + '/offline'));
+  await page.goto(origin + '/public/index.html?relay=' + encodeURIComponent(origin.replace('http:', 'ws:') + '/offline') + '&shared=1');
   await visible('#tableStatus:text("Retrying")');
+  if(!(await page.isVisible('#soloModeBtn'))) await tap('.session-menu summary');
   await tap('#soloModeBtn');
   await visible('#roleBadge:text("SOLO")');
   await tap('#stepTabGames');

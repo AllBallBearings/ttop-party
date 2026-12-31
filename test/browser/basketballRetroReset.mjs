@@ -13,10 +13,10 @@ try{
  if(await page.locator('#nextToGamesBtn').isVisible())await page.click('#nextToGamesBtn');
  await page.click('.game-card-option[aria-label="Trademarked Basketball League Live Jam Dos Mil Veintisiete"]');
  await page.selectOption('[data-basketball-option="presentation"]','arcade');
- await page.click('#startGameBtn');await page.waitForSelector('body.tabletop-basketball-active');
+ await page.click('#stepTabLaunch');await page.click('#startGameBtn');await page.waitForSelector('body.tabletop-basketball-active');
  await page.waitForFunction(()=>window.__tabletop.arTracker.retroPass?.lastSceneStats?.triangles>10000);
  await page.click('#hudMenuBtn');await page.click('#menuBtn');await page.waitForSelector('#lobbyModal:visible');
- await page.click('#stepTabGames');await page.click('.game-card-option[aria-label="Crashout"]');await page.click('#startGameBtn');
+ await page.click('#stepTabGames');await page.click('.game-card-option[aria-label="Crashout"]');await page.click('#stepTabLaunch');await page.click('#startGameBtn');
  await page.waitForSelector('#lobbyModal.hidden',{state:'attached'});
  await page.waitForFunction(()=>!document.body.classList.contains('tabletop-basketball-active'));
  const state=await page.evaluate(()=>{const t=window.__tabletop.arTracker;return {retro:t.retroPass,virtual:t.ar.renderVirtualScene,card:!!document.querySelector('.basketball-arcade-stars'),banner:!!document.querySelector('.basketball-impact-banner')};});
